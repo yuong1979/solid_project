@@ -5,11 +5,15 @@ Active scaffold: `testbed/` (Anchor 0.32.1).
 
 ## Reference Documents
 
-- **`SOLANA-BOOTCAMP-ENV.md`** — Version pins, install procedure, critical rules.
+- **`BOOTCAMP-ENV.md`** — Version pins, install procedure, critical rules.
   READ THIS FIRST before any toolchain operation.
 
-- **`SOLANA-BOOTCAMP-NOTES.md`** — Bootcamp notes, keypair info, wallet
+- **`BOOTCAMP-NOTES.md`** — Bootcamp notes, keypair info, wallet
   addresses, deployment targets, and tutorial scratchpad.
+
+- **`BOOTCAMP-PORTING.md`** — Bootcamp tutorial porting context, workflow,
+  and progress tracker. Read when working on porting a tutorial to Anchor
+  0.32.1.
 
 ## Common Commands
 
@@ -31,7 +35,7 @@ the Solana docs first before guessing:
 
 - **https://solana.com/docs** — official Solana developer documentation
   (SDK reference, Anchor integration, RPC, wallet adapter, etc.)
-- **`SOLANA-BOOTCAMP-ENV.md`** — version-specific environment rules
+- **`BOOTCAMP-ENV.md`** — version-specific environment rules
   (this env uses Anchor 0.32.1, Solana 4.1.1 — do NOT suggest newer APIs)
 
 ## Version Enforcement

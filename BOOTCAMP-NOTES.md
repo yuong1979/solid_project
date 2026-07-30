@@ -2,7 +2,7 @@
 
 Bootcamp notes, wallet addresses, deployment targets, developer templates, and
 tutorial scratchpad. Not part of the install/setup procedure — see
-`SOLANA-BOOTCAMP-ENV.md` for that.
+`BOOTCAMP-ENV.md` for that.
 
 ---
 
