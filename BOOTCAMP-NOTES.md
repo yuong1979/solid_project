@@ -37,6 +37,10 @@ used for deployments, testnet airdrops, etc.
 Use this space for other Docker-specific Solana notes, wallet addresses,
 deployment targets, or workflow tips you discover along the way.
 
+### Tutorials Repo
+
+https://github.com/solana-foundation/solana-bootcamp-2026
+
 ### Docker Keypair
 
 Generated on 2026-07-30:
