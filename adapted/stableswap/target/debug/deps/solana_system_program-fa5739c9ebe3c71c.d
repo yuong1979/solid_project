@@ -1,0 +1,9 @@
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/solana_system_program-fa5739c9ebe3c71c.d: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_processor.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libsolana_system_program-fa5739c9ebe3c71c.rlib: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_processor.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libsolana_system_program-fa5739c9ebe3c71c.rmeta: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_processor.rs
+
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/lib.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_instruction.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-system-program-3.1.14/src/system_processor.rs:

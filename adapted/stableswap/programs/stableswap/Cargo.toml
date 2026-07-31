@@ -1,0 +1,31 @@
+[package]
+name = "stableswap"
+version = "0.1.0"
+description = "StableSwap AMM for stablecoin pairs on Solana"
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "stableswap"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = "1.1.2"
+anchor-spl = { version = "1.1.2", features = ["token", "associated_token"] }
+bytemuck = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+anchor-litesvm = "0.4.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

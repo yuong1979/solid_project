@@ -1,0 +1,9 @@
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/solana_loader_v3_interface-ce2d864823d6fc03.d: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/state.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libsolana_loader_v3_interface-ce2d864823d6fc03.rlib: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/state.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libsolana_loader_v3_interface-ce2d864823d6fc03.rmeta: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/instruction.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/state.rs
+
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/lib.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/instruction.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-loader-v3-interface-6.1.1/src/state.rs:

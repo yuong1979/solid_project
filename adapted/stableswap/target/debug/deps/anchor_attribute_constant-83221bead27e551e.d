@@ -1,0 +1,5 @@
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/anchor_attribute_constant-83221bead27e551e.d: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anchor-attribute-constant-1.1.2/src/lib.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libanchor_attribute_constant-83221bead27e551e.so: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anchor-attribute-constant-1.1.2/src/lib.rs
+
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/anchor-attribute-constant-1.1.2/src/lib.rs:

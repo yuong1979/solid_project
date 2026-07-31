@@ -1,0 +1,10 @@
+/home/yu/main_projs/solid_project/adapted/stableswap/target/sbpf-solana-solana/release/deps/solana_address-90f9e4de58f4e700.d: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/derive.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/error.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/syscalls.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/sbpf-solana-solana/release/deps/libsolana_address-90f9e4de58f4e700.rlib: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/derive.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/error.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/syscalls.rs
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/sbpf-solana-solana/release/deps/libsolana_address-90f9e4de58f4e700.rmeta: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/derive.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/error.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/syscalls.rs
+
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/lib.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/derive.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/error.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/solana-address-2.7.0/src/syscalls.rs:

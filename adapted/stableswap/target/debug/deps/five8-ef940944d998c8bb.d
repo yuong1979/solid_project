@@ -1,0 +1,11 @@
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/five8-ef940944d998c8bb.d: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/decode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/encode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/unlikely.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/../README.md
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libfive8-ef940944d998c8bb.rlib: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/decode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/encode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/unlikely.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/../README.md
+
+/home/yu/main_projs/solid_project/adapted/stableswap/target/debug/deps/libfive8-ef940944d998c8bb.rmeta: /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/lib.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/decode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/encode.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/unlikely.rs /home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/../README.md
+
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/lib.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/decode.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/encode.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/unlikely.rs:
+/home/yu/.local/share/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/five8-1.0.0/src/../README.md:
