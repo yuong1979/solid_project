@@ -71,8 +71,8 @@ separately.
 
 | Project | Anchor Ver | Frontend | Status | Notes |
 |---------|-----------|----------|--------|-------|
-| voting | 1.1.2 | No | IN PROGRESS | Ported from vault, needs build verification |
-| escrow | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
+| voting | 1.1.2 | No | DONE | Ported from vault, 5 tests pass |
+| escrow | 1.1.2 | No | DONE | Ported from vault, make/take/refund, 1 test passes |
 | stablecoin | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
 | stableswap | 1.0.0-rc.2 | No | OPEN | Has vendor/ deps |
 | x402-demo | N/A | Yes | OPEN | Frontend only, no Anchor |
