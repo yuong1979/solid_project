@@ -73,7 +73,7 @@ separately.
 |---------|-----------|----------|--------|-------|
 | voting | 1.1.2 | No | DONE | Ported from vault, 5 tests pass |
 | escrow | 1.1.2 | No | DONE | Ported from vault, make/take/refund, 1 test passes |
-| stablecoin | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
+| stablecoin | 1.1.2 | No | DONE | Ported to 1.1.2, 18 tests pass |
 | stableswap | 1.0.0-rc.2 | No | OPEN | Has vendor/ deps |
 | x402-demo | N/A | Yes | OPEN | Frontend only, no Anchor |
 | rwa-labubu | 0.31.1 | Yes | OPEN | Close to 0.32.1 |

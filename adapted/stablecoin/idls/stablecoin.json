@@ -1,0 +1,266 @@
+{
+  "address": "rYXfi25x9JMgau82aGMJMVUokq7JzueqehiJUmwR97Q",
+  "metadata": {
+    "name": "stablecoin",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "initialize",
+      "discriminator": [175, 175, 109, 31, 13, 152, 155, 237],
+      "accounts": [
+        { "name": "admin", "writable": true, "signer": true },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116] }
+            ]
+          }
+        },
+        { "name": "token_program", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+        { "name": "system_program", "address": "11111111111111111111111111111111" }
+      ],
+      "args": []
+    },
+    {
+      "name": "configure_minter",
+      "discriminator": [182, 155, 212, 100, 11, 175, 51, 242],
+      "accounts": [
+        { "name": "admin", "writable": true, "signer": true },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        },
+        { "name": "minter" },
+        {
+          "name": "minter_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116, 101, 114] },
+              { "kind": "account", "path": "minter" }
+            ]
+          }
+        },
+        { "name": "system_program", "address": "11111111111111111111111111111111" }
+      ],
+      "args": [
+        { "name": "allowance", "type": "u64" }
+      ]
+    },
+    {
+      "name": "remove_minter",
+      "discriminator": [241, 69, 84, 16, 164, 232, 131, 79],
+      "accounts": [
+        { "name": "admin", "writable": true, "signer": true },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        },
+        { "name": "minter" },
+        {
+          "name": "minter_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116, 101, 114] },
+              { "kind": "account", "path": "minter" }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "mint_tokens",
+      "discriminator": [59, 132, 24, 246, 122, 39, 8, 243],
+      "accounts": [
+        { "name": "minter", "writable": true, "signer": true },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        },
+        {
+          "name": "minter_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116, 101, 114] },
+              { "kind": "account", "path": "minter" }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116] }
+            ]
+          }
+        },
+        {
+          "name": "destination",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "account", "path": "destination_owner" },
+              { "kind": "const", "value": [84, 111, 107, 101, 110, 50, 48, 50, 50] },
+              { "kind": "account", "path": "mint" }
+            ]
+          }
+        },
+        { "name": "destination_owner" },
+        { "name": "token_program", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+        { "name": "associated_token_program", "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" },
+        { "name": "system_program", "address": "11111111111111111111111111111111" }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "burn_tokens",
+      "discriminator": [76, 15, 51, 254, 229, 215, 121, 66],
+      "accounts": [
+        { "name": "owner", "signer": true },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [109, 105, 110, 116] }
+            ]
+          }
+        },
+        {
+          "name": "token_account",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "account", "path": "owner" },
+              { "kind": "const", "value": [84, 111, 107, 101, 110, 50, 48, 50, 50] },
+              { "kind": "account", "path": "mint" }
+            ]
+          }
+        },
+        { "name": "token_program", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }
+      ],
+      "args": [
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "pause",
+      "discriminator": [211, 22, 221, 251, 74, 121, 193, 47],
+      "accounts": [
+        { "name": "admin", "signer": true },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "unpause",
+      "discriminator": [169, 144, 4, 38, 10, 141, 188, 255],
+      "accounts": [
+        { "name": "admin", "signer": true },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              { "kind": "const", "value": [99, 111, 110, 102, 105, 103] }
+            ]
+          }
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [155, 12, 170, 224, 30, 250, 204, 130]
+    },
+    {
+      "name": "MinterConfig",
+      "discriminator": [78, 211, 23, 6, 233, 19, 19, 236]
+    }
+  ],
+  "errors": [
+    { "code": 6000, "name": "Unauthorized", "msg": "You are not authorized to perform this action" },
+    { "code": 6001, "name": "Paused", "msg": "Minting is currently paused" },
+    { "code": 6002, "name": "ExceedsAllowance", "msg": "Mint amount exceeds minter's remaining allowance" },
+    { "code": 6003, "name": "NotMinter", "msg": "Account is not an authorized minter" },
+    { "code": 6004, "name": "Overflow", "msg": "Arithmetic overflow" }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "admin", "type": "pubkey" },
+          { "name": "mint", "type": "pubkey" },
+          { "name": "paused", "type": "bool" },
+          { "name": "bump", "type": "u8" },
+          { "name": "mint_bump", "type": "u8" }
+        ]
+      }
+    },
+    {
+      "name": "MinterConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "minter", "type": "pubkey" },
+          { "name": "allowance", "type": "u64" },
+          { "name": "amount_minted", "type": "u64" },
+          { "name": "is_initialized", "type": "bool" },
+          { "name": "bump", "type": "u8" }
+        ]
+      }
+    }
+  ]
+}
