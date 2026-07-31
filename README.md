@@ -4,4 +4,4 @@ Solana/Anchor project.
 
 ## Quick Start
 
-See `SOLANA-ENV-ARCHITECTURE.md` for toolchain setup.
+See `BOOTCAMP-ENV.md` for toolchain setup.

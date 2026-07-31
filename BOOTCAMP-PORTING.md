@@ -4,18 +4,18 @@
 
 The Solana bootcamp tutorials at
 https://github.com/solana-foundation/solana-bootcamp-2026 target Anchor
-1.0.0-rc.2. Our environment is pinned to Anchor 0.32.1 + Solana 4.1.1.
+1.0.0-rc.2. Our environment is pinned to Anchor 1.1.2 + Solana 3.1.10.
 
 The vault at `/workspace/vault/` holds the original (unmodified) source from
-the bootcamp repo. We are porting each project to work with Anchor 0.32.1.
+the bootcamp repo. We are porting each project to work with Anchor 1.1.2.
 
 ## Target Versions
 
 | Tool | Version |
 |------|---------|
-| Solana CLI | 4.1.1 |
-| Anchor CLI | 0.32.1 |
-| anchor-lang crate | 0.32.1 |
+| Solana CLI | 3.1.10 |
+| Anchor CLI | 1.1.2 |
+| anchor-lang crate | 1.1.2 |
 
 ## Directory Structure
 
@@ -36,9 +36,7 @@ the bootcamp repo. We are porting each project to work with Anchor 0.32.1.
     private-transfers-step-3-prevent-double-spend/
     private-transfers-step-4-zk/
   adapted/                  ← ported, working per-project scaffolds
-    voting/                 (example — each gets its own anchor init)
-    escrow/
-    ...
+    ...                     (to be re-created for Anchor 1.1.2)
 ```
 
 `adapted/` projects are created with `anchor init <name>` then ported. Each is
@@ -50,21 +48,32 @@ separately.
 1. **Create scaffold:** `anchor init adapted/<name>` inside /workspace
 2. **Copy program source:** Replace scaffold program files with vault source
    (lib.rs, etc.), keeping scaffold's Cargo.toml as base
-3. **Fix Cargo.toml:** Update `package.name`, add needed dependencies
-4. **Fix lib.rs:** Rewrite 1.x API patterns to 0.32.1 equivalents
-5. **Copy test files:** From vault or write new ones for 0.32.1
-6. **Fix test imports:** Update to `@coral-xyz/anchor` and 0.32.1 patterns
-7. **Build:** `anchor build` — fix until green
-8. **Test:** `anchor test` — fix until green
-9. **Mark complete** in the checklist below
+3. **Fix Cargo.toml:** Update `package.name`, add needed dependencies.
+   Use `anchor-lang = "1.1.2"` and `anchor-spl = "1.1.2"` where applicable.
+4. **Fix lib.rs:** Rewrite 1.0.0-rc.2 API patterns to 1.1.2 equivalents.
+   Key changes to check:
+   - CPI context: `CpiContext::new(program.to_account_info(), ...)` ->
+     `CpiContext::new(Program::id(), ...)` (program field removed in 1.0.0)
+   - Context lifetimes: remove extra lifetimes, use `Context<'info, ...>` or `Context<...>`
+   - `@coral-xyz/anchor` imports -> `@anchor-lang/core` in test files
+   - Anchor.toml: remove `[registry]` section if present
+5. **Copy test files:** From vault or write new ones for 1.1.2
+6. **Fix test imports:** Update to `@anchor-lang/core` and 1.1.2 patterns
+7. **Request build:** Tell user: "Run `anchor build` inside
+   `/workspace/adapted/<name>` and report any errors." Do NOT run it yourself.
+8. **Fix build errors:** Repeat step 7 as needed until green.
+9. **Request test:** Tell user: "Run `anchor test` inside
+   `/workspace/adapted/<name>` and report any errors." Do NOT run it yourself.
+10. **Fix test errors:** Repeat step 9 as needed until green.
+11. **Mark complete** in the checklist below
 
 ## Progress Tracker
 
 | Project | Anchor Ver | Frontend | Status | Notes |
 |---------|-----------|----------|--------|-------|
-| voting | 1.0.0-rc.2 | No | OPEN | First project to port |
-| escrow | 1.0.0-rc.2 | No | OPEN | |
-| stablecoin | 1.0.0-rc.2 | No | OPEN | |
+| voting | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
+| escrow | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
+| stablecoin | 1.0.0-rc.2 | No | OPEN | Was ported to 0.32.1, needs re-port to 1.1.2 |
 | stableswap | 1.0.0-rc.2 | No | OPEN | Has vendor/ deps |
 | x402-demo | N/A | Yes | OPEN | Frontend only, no Anchor |
 | rwa-labubu | 0.31.1 | Yes | OPEN | Close to 0.32.1 |

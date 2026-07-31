@@ -2,7 +2,7 @@
 
 **Purpose:** Bootcamp-aligned Solana/Anchor toolchain reference for WSL2 / Docker sandbox environment.
 
-**Status:** Confirmed working — tested with `anchor init` + `anchor build` on 2026-07-29.
+**Status:** Post-migration — Anchor 1.1.2 + Solana 3.1.10.
 
 !!! WARNING TO AI AGENTS — READ THIS FIRST !!!
 Do NOT guess or substitute versions, flags, URLs, or git tags. Copy the exact command from this file. If unsure, ask the user. The user has fired agents for improvising before.
@@ -13,14 +13,18 @@ Do NOT guess or substitute versions, flags, URLs, or git tags. Copy the exact co
 
 | Variable | Value | Source |
 |----------|-------|--------|
-| Solana CLI | 4.1.1 | `https://release.anza.xyz/v4.1.1/install` |
-| Anchor CLI | 0.32.1 | `solana-foundation/anchor` tag `v0.32.1` (compiled from source) |
+| Solana CLI | 3.1.10 | `https://release.anza.xyz/v3.1.10/install` |
+| Anchor CLI | 1.1.2 | `solana-foundation/anchor` tag `v1.1.2` (compiled from source) |
+| anchor-lang crate | 1.1.2 | Cargo release |
+| anchor-spl crate | 1.1.2 | Cargo release |
 | Surfpool | latest | `https://run.surfpool.run/` (resolves to 1.5.0+) |
 | Node.js | 24.10.0 | Binary install in `~/.local/lib/` |
 | Yarn | latest | Via npm |
 | Rust | stable | Via rustup |
 
-**Note:** The official Solana bootcamp docs show Solana 3.0.10, but 4.1.1 is required on this system because Anchor 0.32.1's dependency tree (specifically `toml_parser v1.1.3+`) requires Rust edition2024 support, which the SBPF platform tools bundled with Solana 3.0.10 (Cargo 1.84.0) do not provide. Solana 4.1.1 ships with SBPF tools that include a newer Cargo.
+**Note:** Anchor 1.0.0+ targets Solana 3.x. Solana 3.1.10 is the recommended version. The previous environment used Solana 4.1.1 to work around Anchor 0.32.1's `toml_parser` edition2024 requirement — that workaround is no longer needed.
+
+---
 
 ## Full Workflow
 
@@ -159,10 +163,10 @@ sed -i '/surfpool/d' "$HOME/.bashrc" 2>/dev/null || true
 rustup update
 ```
 
-### 3. Solana CLI 4.1.1
+### 3. Solana CLI 3.1.10
 
 ```bash
-curl -sSfL https://release.anza.xyz/v4.1.1/install | sh
+curl -sSfL https://release.anza.xyz/v3.1.10/install | sh
 cd "$HOME/.local/share/solana/install"
 RELEASE_DIR=$(ls -d release-* 2>/dev/null | head -1)
 if [ -n "$RELEASE_DIR" ]; then
@@ -171,7 +175,7 @@ fi
 cd "$OLDPWD"
 ```
 
-### 4. AVM + Anchor CLI 0.32.1
+### 4. AVM + Anchor CLI 1.1.2
 
 Compiled from source (~30-50 min). Ubuntu 22.04's GLIBC 2.35 is incompatible with pre-built Anchor binaries (which require GLIBC 2.39+).
 
@@ -180,8 +184,8 @@ export CARGO_HOME="$HOME/.local/share/cargo"
 export AVM_HOME="$HOME/.local/share/avm"
 mkdir -p "$CARGO_HOME/bin"
 export PATH="$CARGO_HOME/bin:$PATH"
-cargo install --git https://github.com/solana-foundation/anchor --tag v0.32.1 avm --force
-cargo install --git https://github.com/solana-foundation/anchor --tag v0.32.1 anchor-cli --force
+cargo install --git https://github.com/solana-foundation/anchor --tag v1.1.2 avm --force
+cargo install --git https://github.com/solana-foundation/anchor --tag v1.1.2 anchor-cli --force
 ```
 
 ### 5. Surfpool
@@ -219,7 +223,7 @@ After install, enter the Docker sandbox (`oc` or `oc-bash`) and verify:
 
 ```bash
 rustc --version && solana --version && anchor --version && surfpool --version && node --version && yarn --version
-# Expected: rustc 1.9x+, solana-cli 4.1.1, anchor-cli 0.32.1, surfpool 1.5.0+, node v24.10.0, yarn 1.22.x
+# Expected: rustc 1.9x+, solana-cli 3.1.10, anchor-cli 1.1.2, surfpool 1.5.0+, node v24.10.0, yarn 1.22.x
 ```
 
 ---
@@ -245,7 +249,7 @@ rm -rf "$HOME/.local/lib/node-v24.10.0-linux-x64"
 Inside Docker (via oc-bash — second terminal, same container):
 
 ```bash
-anchor init <project_name> && cd <project_name> && yarn add @coral-xyz/anchor @solana/web3.js && anchor build && cd ..
+anchor init <project_name> && cd <project_name> && yarn add @anchor-lang/core @solana/web3.js && anchor build && cd ..
 ```
 
 First `anchor build` downloads SBF platform tools (~2-5 min). Subsequent builds use cache (~30s).
@@ -260,8 +264,8 @@ Run the cleanup script (see below) to remove all toolchain files from the host. 
 
 ## Critical Rules
 
-1. **Anchor 0.32.1 uses `@coral-xyz/anchor`** npm package. Do NOT use `@anchor-lang/core` — that is for Anchor 1.x only.
-2. **Do NOT add `solana-program` as a direct dependency** in Cargo.toml. Anchor 0.32.1 exports needed Solana types through its own crates.
+1. **Anchor 1.1.2 uses `@anchor-lang/core`** npm package. Do NOT use `@coral-xyz/anchor` — that is for Anchor 0.x only.
+2. **Do NOT add `solana-program` as a direct dependency** in Cargo.toml. Anchor 1.1.2 exports needed Solana types through its own crates.
 3. **Anchor CLI must be compiled from source** on Ubuntu 22.04. Pre-built binaries require GLIBC 2.39+, but Ubuntu 22.04 ships with GLIBC 2.35. Compiling from source avoids this.
 4. **Always check actual versions first** with `rustc --version`, `solana --version`, `anchor --version` before debugging build errors.
 5. **Do NOT run `cargo install` inside the agent** — use a host terminal. The agent will crash the WSL terminal.
@@ -300,8 +304,8 @@ sed -i '/surfpool/d' "$HOME/.bashrc" 2>/dev/null || true
 echo "=== 2. Rust ==="
 rustup update
 
-echo "=== 3. Solana CLI 4.1.1 ==="
-curl -sSfL https://release.anza.xyz/v4.1.1/install | sh
+echo "=== 3. Solana CLI 3.1.10 ==="
+curl -sSfL https://release.anza.xyz/v3.1.10/install | sh
 cd "$HOME/.local/share/solana/install"
 RELEASE_DIR=$(ls -d release-* 2>/dev/null | head -1)
 if [ -n "$RELEASE_DIR" ]; then
@@ -309,11 +313,11 @@ if [ -n "$RELEASE_DIR" ]; then
 fi
 cd "$OLDPWD"
 
-echo "=== 4. AVM + Anchor CLI 0.32.1 compiled from source (30-50 min) ==="
+echo "=== 4. AVM + Anchor CLI 1.1.2 compiled from source (30-50 min) ==="
 mkdir -p "$CARGO_HOME/bin"
 export PATH="$CARGO_HOME/bin:$PATH"
-cargo install --git https://github.com/solana-foundation/anchor --tag v0.32.1 avm --force
-cargo install --git https://github.com/solana-foundation/anchor --tag v0.32.1 anchor-cli --force
+cargo install --git https://github.com/solana-foundation/anchor --tag v1.1.2 avm --force
+cargo install --git https://github.com/solana-foundation/anchor --tag v1.1.2 anchor-cli --force
 
 echo "=== 5. Surfpool ==="
 curl -sL https://run.surfpool.run/ | bash

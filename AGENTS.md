@@ -1,7 +1,7 @@
 # Solana Bootcamp Workspace
 
 Solana/Anchor tutorial workspace inside the opencode-sandbox Docker container.
-Active scaffold: `testbed/` (Anchor 0.32.1).
+Active scaffold: `adapted/` — ported per-project scaffolds (Anchor 1.1.2).
 
 ## Reference Documents
 
@@ -12,8 +12,8 @@ Active scaffold: `testbed/` (Anchor 0.32.1).
   addresses, deployment targets, and tutorial scratchpad.
 
 - **`BOOTCAMP-PORTING.md`** — Bootcamp tutorial porting context, workflow,
-  and progress tracker. Read when working on porting a tutorial to Anchor
-  0.32.1.
+and progress tracker. Read when working on porting a tutorial to Anchor
+   1.1.2.
 
 ## Common Commands
 
@@ -23,10 +23,20 @@ Active scaffold: `testbed/` (Anchor 0.32.1).
 | `solana airdrop <amount>` | Get test SOL (devnet/localnet) |
 | `solana balance` | Check SOL balance |
 | `solana config get` | Show current Solana config |
-| `anchor build` | Build the Solana program |
-| `anchor test` | Run tests against local validator |
 | `anchor deploy` | Deploy program to cluster |
 | `solana-test-validator` | Start local validator |
+
+> **`anchor build` / `anchor test`** are always run by the user — see the Anchor Build Rule below.
+
+## Anchor Build Rule
+
+NEVER run `anchor build` or `anchor test` directly. These commands take 3-5+
+minutes and will time out in the OpenCode terminal, potentially corrupting the
+build cache.
+
+**Instead:** Tell the user which directory to run the command in and ask them to
+execute it in their own terminal. Example:
+> "Run `anchor build` inside `/workspace/adapted/voting` and report any errors."
 
 ## Troubleshooting
 
@@ -36,11 +46,11 @@ the Solana docs first before guessing:
 - **https://solana.com/docs** — official Solana developer documentation
   (SDK reference, Anchor integration, RPC, wallet adapter, etc.)
 - **`BOOTCAMP-ENV.md`** — version-specific environment rules
-  (this env uses Anchor 0.32.1, Solana 4.1.1 — do NOT suggest newer APIs)
+  (this env uses Anchor 1.1.2, Solana 3.1.10 — do NOT suggest older APIs)
 
 ## Version Enforcement
 
-This environment is pinned to Anchor 0.32.1 + Solana 4.1.1.
+This environment is pinned to Anchor 1.1.2 + Solana 3.1.10.
 
 BEFORE adding any Solana/Anchor-related crate or npm package:
 1. Check the existing version in `Cargo.lock` or `yarn.lock` FIRST
@@ -50,11 +60,11 @@ BEFORE adding any Solana/Anchor-related crate or npm package:
 
 VIOLATIONS TO STOP IMMEDIATELY:
 - `cargo add solana-program` (use Anchor's re-exports instead)
-- `npm install @anchor-lang/core` (Anchor 1.x only — use @coral-xyz/anchor)
+- `npm install @coral-xyz/anchor` (Anchor 0.x only — use @anchor-lang/core)
 - `npm install @solana/kit` or `@solana/react` (Anchor 1.x / Kit v7 stack)
-- `cargo install` of any anchor/solana tool (must use pinned v0.32.1 tag)
+- `cargo install` of any anchor/solana tool (must use pinned v1.1.2 tag)
 - `cargo update` or `npm update` (will break pinned deps)
-- Copying code from any source that uses `@solana/kit` or `@anchor-lang/core`
+- Copying code from any source that uses `@solana/kit` or `@coral-xyz/anchor`
 
 ## Docker
 
