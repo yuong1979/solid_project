@@ -1,0 +1,148 @@
+{
+  "labubus": [
+    {
+      "id": 1,
+      "name": "Zone Out",
+      "description": "Labubu drifting into the cosmic zone. Eyes half-closed, completely at peace.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=ZoneOut&backgroundColor=b6e3f4",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Zen" },
+        { "trait_type": "Energy", "value": "Low" },
+        { "trait_type": "Pose", "value": "Lotus" }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Ab Roller",
+      "description": "Labubu crushing core day. Six-pack incoming, one crunch at a time.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=AbRoller&backgroundColor=c0aede",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Determined" },
+        { "trait_type": "Energy", "value": "High" },
+        { "trait_type": "Pose", "value": "Crunch" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Confident",
+      "description": "Labubu flexing for the mirror. That post-workout glow is real.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=Confident&backgroundColor=d1d4f9",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Confident" },
+        { "trait_type": "Energy", "value": "High" },
+        { "trait_type": "Pose", "value": "Flex" }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Show Off",
+      "description": "Labubu showing off that flexibility. Crow pose? Easy.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=ShowOff&backgroundColor=ffd5dc",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Playful" },
+        { "trait_type": "Energy", "value": "Medium" },
+        { "trait_type": "Pose", "value": "Crow" }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Stretch Out",
+      "description": "Labubu reaching for the sky. Longest arms in the yoga studio.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=StretchOut&backgroundColor=c1e1c1",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Peaceful" },
+        { "trait_type": "Energy", "value": "Low" },
+        { "trait_type": "Pose", "value": "Reach" }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Sweating",
+      "description": "Labubu gave it 110%. That hot yoga room hits different.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=Sweating&backgroundColor=fce1b8",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Exhausted" },
+        { "trait_type": "Energy", "value": "Depleted" },
+        { "trait_type": "Pose", "value": "Child" }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Sleeping",
+      "description": "Labubu in savasana. Or is it just naptime? Either way, don't disturb.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=Sleeping&backgroundColor=b8d4e3",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Asleep" },
+        { "trait_type": "Energy", "value": "None" },
+        { "trait_type": "Pose", "value": "Savasana" }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Little Bird",
+      "description": "Labubu tucks into a tiny ball. Garudasana has never been this cute.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=LittleBird&backgroundColor=f9e0b0",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Focused" },
+        { "trait_type": "Energy", "value": "Medium" },
+        { "trait_type": "Pose", "value": "Eagle" }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Americano",
+      "description": "Labubu needs caffeine before attempting another downward dog. Priorities.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=Americano&backgroundColor=e8d5b7",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Caffeinated" },
+        { "trait_type": "Energy", "value": "Jittery" },
+        { "trait_type": "Pose", "value": "Downward" }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Lay Down",
+      "description": "Labubu decided today is a floor day. No judgment, just vibes.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=LayDown&backgroundColor=d4c5a9",
+      "supply": 120,
+      "rarity": "common",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Relaxed" },
+        { "trait_type": "Energy", "value": "None" },
+        { "trait_type": "Pose", "value": "Supine" }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Secret Edition",
+      "description": "The legendary golden Labubu. Only 6 exist in the entire multiverse.",
+      "image": "https://api.dicebear.com/9.x/fun-emoji/svg?seed=SecretEdition&backgroundColor=ffd700",
+      "supply": 6,
+      "rarity": "legendary",
+      "attributes": [
+        { "trait_type": "Mood", "value": "Transcendent" },
+        { "trait_type": "Energy", "value": "Infinite" },
+        { "trait_type": "Pose", "value": "Golden" },
+        { "trait_type": "Edition", "value": "Secret" }
+      ]
+    }
+  ]
+}

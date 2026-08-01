@@ -1,0 +1,75 @@
+{
+  "address": "GuJXoaz8zy1Srm4QNojyQdAediNZcQhCCYqYCu8Y1SjC",
+  "metadata": {
+    "name": "vault",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Labubu RWA - Token-2022 NFT mystery box collection"
+  },
+  "instructions": [
+    {
+      "name": "initialize_collection",
+      "discriminator": [112, 62, 53, 139, 173, 152, 98, 93],
+      "accounts": [
+        { "name": "authority", "writable": true, "signer": true },
+        { "name": "collection", "writable": true, "pda": { "seeds": [{ "kind": "const", "value": [99, 111, 108, 108, 101, 99, 116, 105, 111, 110] }] } },
+        { "name": "system_program", "address": "11111111111111111111111111111111" }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_labubu_mint",
+      "discriminator": [195, 254, 82, 252, 212, 228, 251, 148],
+      "accounts": [
+        { "name": "authority", "writable": true, "signer": true },
+        { "name": "collection", "writable": true, "pda": { "seeds": [{ "kind": "const", "value": [99, 111, 108, 108, 101, 99, 116, 105, 111, 110] }] } },
+        { "name": "mint", "writable": true, "pda": { "seeds": [{ "kind": "const", "value": [108, 97, 98, 117, 98, 117, 95, 109, 105, 110, 116] }, { "kind": "arg", "path": "labubu_id" }] } },
+        { "name": "token_program" },
+        { "name": "system_program", "address": "11111111111111111111111111111111" },
+        { "name": "rent", "address": "SysvarRent111111111111111111111111111111111" }
+      ],
+      "args": [
+        { "name": "labubu_id", "type": "u8" }
+      ]
+    },
+    {
+      "name": "mint_random",
+      "discriminator": [72, 235, 182, 124, 22, 102, 103, 135],
+      "accounts": [
+        { "name": "user", "writable": true, "signer": true },
+        { "name": "collection", "writable": true, "pda": { "seeds": [{ "kind": "const", "value": [99, 111, 108, 108, 101, 99, 116, 105, 111, 110] }] } },
+        { "name": "mint", "writable": true, "pda": { "seeds": [{ "kind": "const", "value": [108, 97, 98, 117, 98, 117, 95, 109, 105, 110, 116] }, { "kind": "arg", "path": "labubu_id" }] } },
+        { "name": "user_token_account", "writable": true },
+        { "name": "token_program", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+        { "name": "associated_token_program", "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xr25B9dD4swN37Kq4" },
+        { "name": "system_program", "address": "11111111111111111111111111111111" }
+      ],
+      "args": [
+        { "name": "labubu_id", "type": "u8" }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "LabubuCollection",
+      "discriminator": [89, 27, 35, 58, 149, 133, 239, 251]
+    }
+  ],
+  "errors": [
+    { "code": 6000, "name": "SoldOut", "msg": "All Labubu sold out" },
+    { "code": 6001, "name": "InvalidLabubuId", "msg": "Invalid Labubu ID (must be 1-11)" }
+  ],
+  "types": [
+    {
+      "name": "LabubuCollection",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "authority", "type": "pubkey" },
+          { "name": "remaining_supply", "type": { "array": ["u16", 11] } },
+          { "name": "total_minted", "type": "u32" }
+        ]
+      }
+    }
+  ]
+}
