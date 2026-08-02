@@ -9,6 +9,7 @@ skip-lint = false
 
 [programs.localnet]
 private_transfers = "E18mjY5Fi5Fbwwxmun3vS65SZc8UoXuQECfdWCijPdav"
+mock_verifier = "EhC8sQdwFshy1r6fq2QfjpnKzMVu3WHreEN6QDLPtDcz"
 
 [provider]
 cluster = "localnet"

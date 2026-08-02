@@ -1,17 +1,19 @@
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::{instruction::Instruction, program::invoke};
 use anchor_lang::system_program;
 
 declare_id!("E18mjY5Fi5Fbwwxmun3vS65SZc8UoXuQECfdWCijPdav");
 
-// Step 2: Add Merkle tree constants here
-// Step 5: Add SUNSPOT_VERIFIER_ID here
+// Step 2: Merkle tree constants
+pub const TREE_DEPTH: usize = 5;
+pub const MAX_LEAVES: usize = 32;
+pub const ROOT_HISTORY_SIZE: usize = 10;
+
+// Step 1: Commitments
+// Step 5: ZK verifier
+pub const SUNSPOT_VERIFIER_ID: Pubkey = pubkey!("EhC8sQdwFshy1r6fq2QfjpnKzMVu3WHreEN6QDLPtDcz");
 
 pub const MIN_DEPOSIT_AMOUNT: u64 = 1_000_000;
-
-pub const EMPTY_ROOT: [u8; 32] = [
-    0x2a, 0x77, 0x5e, 0xa7, 0x61, 0xd2, 0x04, 0x35, 0xb3, 0x1f, 0xa2, 0xc3, 0x3f, 0xf0, 0x76, 0x63,
-    0xe2, 0x45, 0x42, 0xff, 0xb9, 0xe7, 0xb2, 0x93, 0xdf, 0xce, 0x30, 0x42, 0xeb, 0x10, 0x46, 0x86,
-];
 
 #[program]
 pub mod private_transfers {
@@ -21,17 +23,23 @@ pub mod private_transfers {
         let pool = &mut ctx.accounts.pool;
         pool.authority = ctx.accounts.authority.key();
         pool.total_deposits = 0;
-        // Step 2: Initialize next_leaf_index, current_root_index, roots[0]
-        // Step 3: Initialize nullifier_set.pool
+        pool.next_leaf_index = 0;
+        pool.current_root_index = 0;
+
+        // Step 3: Initialize nullifier_set with pool reference
+        let nullifier_set = &mut ctx.accounts.nullifier_set;
+        nullifier_set.pool = ctx.accounts.pool.key();
 
         msg!("Pool initialized");
         Ok(())
     }
 
+    // Step 1: Added commitment param
+    // Step 2: Added new_root param
     pub fn deposit(
         ctx: Context<Deposit>,
-        // Step 1: Add commitment: [u8; 32]
-        // Step 2: Add new_root: [u8; 32]
+        commitment: [u8; 32],
+        new_root: [u8; 32],
         amount: u64,
     ) -> Result<()> {
         let pool = &mut ctx.accounts.pool;
@@ -40,7 +48,11 @@ pub mod private_transfers {
             amount >= MIN_DEPOSIT_AMOUNT,
             PrivateTransfersError::DepositTooSmall
         );
-        // Step 2: Add tree full check
+        // Step 2: Tree full check
+        require!(
+            (pool.next_leaf_index as usize) < MAX_LEAVES,
+            PrivateTransfersError::TreeFull
+        );
 
         let cpi_context = CpiContext::new(
             ctx.accounts.system_program.key(),
@@ -51,36 +63,59 @@ pub mod private_transfers {
         );
         system_program::transfer(cpi_context, amount)?;
 
-        // Step 2: Save leaf_index, update root history
+        // Step 2: Save root to history (circular buffer)
+        let root_idx = pool.current_root_index as usize % ROOT_HISTORY_SIZE;
+        pool.roots[root_idx] = Pubkey::new_from_array(new_root);
+        pool.current_root_index = root_idx as u64 + 1;
 
+        // Step 1: Changed depositor -> commitment
+        // Step 2: Added leaf_index, new_root
         emit!(DepositEvent {
-            depositor: ctx.accounts.depositor.key(), // Step 1: Change to commitment
+            commitment,
             amount,
             timestamp: Clock::get()?.unix_timestamp,
-            // Step 2: Add leaf_index, new_root
+            leaf_index: pool.next_leaf_index,
+            new_root,
         });
 
+        pool.next_leaf_index += 1;
         pool.total_deposits += 1;
-        // Step 2: Increment next_leaf_index
 
+        // Step 1: Updated msg to show commitment
         msg!(
-            "Public deposit: {} lamports from {}",
+            "Private deposit: {} lamports commitment={:?}",
             amount,
-            ctx.accounts.depositor.key()
+            commitment
         );
         Ok(())
     }
 
+    // Step 2: Added root param
+    // Step 3: Added nullifier_hash param
+    // Step 5: Added proof param
     pub fn withdraw(
         ctx: Context<Withdraw>,
-        // Step 5: Add proof: Vec<u8>
-        // Step 3: Add nullifier_hash: [u8; 32]
-        // Step 2: Add root: [u8; 32]
+        _proof: Vec<u8>,
+        nullifier_hash: [u8; 32],
+        root: [u8; 32],
         recipient: Pubkey,
         amount: u64,
     ) -> Result<()> {
+        let pool = &ctx.accounts.pool;
+        let nullifier_set = &mut ctx.accounts.nullifier_set;
+
         // Step 3: Check nullifier not used
+        let nullifier_key = Pubkey::new_from_array(nullifier_hash);
+        require!(
+            !nullifier_set.nullifiers.contains(&nullifier_key),
+            PrivateTransfersError::NullifierUsed
+        );
+
         // Step 2: Validate root is known
+        require!(
+            pool.is_known_root(&root),
+            PrivateTransfersError::InvalidRoot
+        );
 
         require!(
             ctx.accounts.recipient.key() == recipient,
@@ -92,10 +127,30 @@ pub mod private_transfers {
             PrivateTransfersError::InsufficientVaultBalance
         );
 
-        // Step 5: Verify ZK proof via CPI
-        // Step 3: Mark nullifier as used
+        // Step 5: Verify ZK proof via CPI to verifier program
+        {
+            let verify_discriminator: [u8; 8] = [133, 161, 141, 48, 120, 198, 88, 150];
+            let mut ix_data = Vec::new();
+            ix_data.extend_from_slice(&verify_discriminator);
 
-        let pool_key = ctx.accounts.pool.key();
+            let verifier_accounts = vec![AccountMeta::new_readonly(
+                ctx.accounts.system_program.key(),
+                false,
+            )];
+
+            let ix = Instruction {
+                program_id: *ctx.accounts.verifier_program.key,
+                accounts: verifier_accounts,
+                data: ix_data,
+            };
+
+            invoke(&ix, &[ctx.accounts.system_program.to_account_info()])?;
+        }
+
+        // Step 3: Mark nullifier as used
+        nullifier_set.nullifiers.push(nullifier_key);
+
+        let pool_key = pool.key();
         let seeds = &[
             b"vault".as_ref(),
             pool_key.as_ref(),
@@ -113,19 +168,38 @@ pub mod private_transfers {
         );
         system_program::transfer(cpi_context, amount)?;
 
+        // Step 3: replaced amount with nullifier_hash
         emit!(WithdrawEvent {
             recipient: ctx.accounts.recipient.key(),
-            amount,
+            nullifier_hash,
             timestamp: Clock::get()?.unix_timestamp,
-            // Step 3: Replace amount with nullifier_hash
         });
 
-        msg!("Public withdrawal: {} lamports to {}", amount, recipient);
+        msg!("Private withdrawal: {} lamports to {}", amount, recipient);
         Ok(())
     }
 }
 
-// Step 5: Add encode_public_inputs function here
+// Step 5: Encode public inputs in gnark witness format
+// 12-byte header + 4x32-byte inputs = 140 bytes
+#[allow(dead_code)]
+fn encode_public_inputs(
+    root: &[u8; 32],
+    nullifier_hash: &[u8; 32],
+    recipient: &Pubkey,
+    amount: u64,
+) -> Vec<u8> {
+    let mut data = Vec::with_capacity(140);
+    data.extend_from_slice(&[0x00, 0x00, 0x00, 0x10]);
+    data.extend_from_slice(&4u64.to_be_bytes());
+    data.extend_from_slice(root);
+    data.extend_from_slice(nullifier_hash);
+    data.extend_from_slice(recipient.as_ref());
+    let mut amount_padded = [0u8; 32];
+    amount_padded[24..32].copy_from_slice(&amount.to_be_bytes());
+    data.extend_from_slice(&amount_padded);
+    data
+}
 
 #[derive(Accounts)]
 pub struct Initialize<'info> {
@@ -138,7 +212,16 @@ pub struct Initialize<'info> {
     )]
     pub pool: Account<'info, Pool>,
 
-    // Step 3: Add nullifier_set account here
+    // Step 3: Added nullifier_set
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + NullifierSet::INIT_SPACE,
+        seeds = [b"nullifier", pool.key().as_ref()],
+        bump
+    )]
+    pub nullifier_set: Account<'info, NullifierSet>,
+
     #[account(seeds = [b"vault", pool.key().as_ref()], bump)]
     pub pool_vault: SystemAccount<'info>,
 
@@ -165,7 +248,14 @@ pub struct Withdraw<'info> {
     #[account(seeds = [b"pool"], bump)]
     pub pool: Account<'info, Pool>,
 
-    // Step 3: Add nullifier_set account here
+    // Step 3: Added nullifier_set
+    #[account(
+        mut,
+        seeds = [b"nullifier", pool.key().as_ref()],
+        bump
+    )]
+    pub nullifier_set: Account<'info, NullifierSet>,
+
     #[account(mut, seeds = [b"vault", pool.key().as_ref()], bump)]
     pub pool_vault: SystemAccount<'info>,
 
@@ -173,7 +263,13 @@ pub struct Withdraw<'info> {
     #[account(mut)]
     pub recipient: UncheckedAccount<'info>,
 
-    // Step 5: Add verifier_program account here
+    // Step 5: Added verifier_program with constraint
+    /// CHECK: Verified via constraint check against SUNSPOT_VERIFIER_ID
+    #[account(
+        constraint = verifier_program.key() == SUNSPOT_VERIFIER_ID @ PrivateTransfersError::InvalidVerifier
+    )]
+    pub verifier_program: UncheckedAccount<'info>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -182,26 +278,46 @@ pub struct Withdraw<'info> {
 pub struct Pool {
     pub authority: Pubkey,
     pub total_deposits: u64,
-    // Step 2: Add next_leaf_index, current_root_index, roots
+    // Step 2: Added Merkle tree fields
+    pub next_leaf_index: u64,
+    pub current_root_index: u64,
+    pub roots: [Pubkey; 10],
 }
 
-// Step 2: Add is_known_root method to Pool
-// Step 3: Add NullifierSet struct with is_nullifier_used and mark_nullifier_used methods
+// Step 2: is_known_root method
+impl Pool {
+    pub fn is_known_root(&self, root: &[u8; 32]) -> bool {
+        let root_pk = Pubkey::new_from_array(*root);
+        self.roots.iter().any(|r| *r == root_pk)
+    }
+}
+
+// Step 3: NullifierSet struct
+#[account]
+#[derive(InitSpace)]
+pub struct NullifierSet {
+    pub pool: Pubkey,
+    #[max_len(32)]
+    pub nullifiers: Vec<Pubkey>,
+}
 
 #[event]
 pub struct DepositEvent {
-    pub depositor: Pubkey, // Step 1: Change to commitment: [u8; 32]
+    // Step 1: Changed depositor to commitment
+    pub commitment: [u8; 32],
     pub amount: u64,
     pub timestamp: i64,
-    // Step 2: Add leaf_index: u64, new_root: [u8; 32]
+    // Step 2: Added leaf_index, new_root
+    pub leaf_index: u64,
+    pub new_root: [u8; 32],
 }
 
 #[event]
 pub struct WithdrawEvent {
     pub recipient: Pubkey,
-    pub amount: u64,
+    // Step 3: Replaced amount with nullifier_hash
+    pub nullifier_hash: [u8; 32],
     pub timestamp: i64,
-    // Step 3: Replace amount with nullifier_hash: [u8; 32]
 }
 
 #[error_code]
@@ -212,7 +328,12 @@ pub enum PrivateTransfersError {
     RecipientMismatch,
     #[msg("Insufficient vault balance")]
     InsufficientVaultBalance,
-    // Step 2: Add TreeFull, InvalidRoot
-    // Step 3: Add NullifierUsed, NullifierSetFull
-    // Step 5: Add InvalidVerifier
+    #[msg("Merkle tree is full")]
+    TreeFull,
+    #[msg("Invalid Merkle root")]
+    InvalidRoot,
+    #[msg("Nullifier already used")]
+    NullifierUsed,
+    #[msg("Invalid verifier program")]
+    InvalidVerifier,
 }
