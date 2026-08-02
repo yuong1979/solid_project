@@ -61,3 +61,14 @@ Generated on 2026-07-30:
 - Most relevant for your stack: `nextjs-anchor` (Next.js + Tailwind + Anchor vault program).
 - Use these when you're ready to build a real app with a UI and deploy.
 - **CLI equivalent:** `npx create-solana-dapp` — scaffolds a new project interactively (CLI frontend for the templates above).
+
+### AI & Dev Skills
+
+- **Awesome Solana AI:** https://github.com/solana-foundation/awesome-solana-ai
+  Curated list of AI tools, agents, and resources for Solana development —
+  LLM prompts, code generators, audit helpers, and more.
+
+- **Solana Dev Skill:** https://github.com/solana-foundation/solana-dev-skill
+  A portable skill/recipe for AI coding assistants (Claude, Cursor, etc.)
+  that teaches them Solana patterns — Anchor 1.x idioms, PDAs, CPI, etc.
+  Mentioned in the bootcamp as a way to make your AI agent Solana-aware.

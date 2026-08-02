@@ -3,3 +3,7 @@
 *.log
 .DS_Store
 .docker-args
+target
+.anchor
+node_modules
+test-ledger

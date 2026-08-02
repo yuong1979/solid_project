@@ -47,6 +47,8 @@ the Solana docs first before guessing:
   (SDK reference, Anchor integration, RPC, wallet adapter, etc.)
 - **`BOOTCAMP-ENV.md`** — version-specific environment rules
   (this env uses Anchor 1.1.2, Solana 3.1.10 — do NOT suggest older APIs)
+- **`BOOTCAMP-NOTES.md`** — when facing a Solana tooling/protocol issue,
+  consult the awesome-solana-ai list there for relevant skills
 
 ## Version Enforcement
 

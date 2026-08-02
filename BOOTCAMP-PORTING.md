@@ -76,8 +76,8 @@ separately.
 | stablecoin | 1.1.2 | No | DONE | Ported to 1.1.2, 18 tests pass |
 | stableswap | 1.1.2 | No | DONE | Ported from vault, 12 inline tests pass |
 | x402-demo | N/A | Yes | DONE | Frontend only (Next.js + x402), ported from vault, missing CatsComponent added |
-| rwa-labubu | 0.31.1 | Yes | IN PROGRESS | Scaffold created, program ported to 1.1.2, frontend copied, inline tests written. Needs build + test. |
-| prediction-market | 0.31.1 | Yes | OPEN | Close to 0.32.1 |
+| rwa-labubu | 1.1.2 | Yes | DONE | Program ported to 1.1.2, frontend copied, 3 inline litesvm tests pass. Token-2022 CPI tests pending (needs spl-token-2022.so). |
+| prediction-market | 1.1.2 | Yes | DONE | Program ported to 1.1.2, frontend copied, 7 anchor-litesvm tests written. |
 | private-transfers-starter | 1.0.0-rc.2 | Yes | OPEN | Multi-step, complex |
 | private-transfers-main | 1.0.0-rc.2 | Yes | OPEN | |
 | private-transfers-step-1 | 1.0.0-rc.2 | Yes | OPEN | |

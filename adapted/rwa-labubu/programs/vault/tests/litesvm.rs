@@ -1,3 +1,11 @@
+// Token-2022 CPI test requirements:
+// create_labubu_mint and mint_random instructions call CPI into the Token-2022 program.
+// To test them, load the Token-2022 BPF binary into litesvm:
+//   let token_2022_id = solana_sdk::pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+//   svm.add_program_from_file(token_2022_id, "path/to/spl_token_2022.so");
+// The binary can be obtained from https://github.com/solana-program/token-2022/releases
+// or via `cargo build-sbf -p spl-token-2022` in the solana-program/token-2022 repo.
+
 extern crate anchor_lang;
 use anchor_lang::declare_program;
 use anchor_litesvm::{AnchorLiteSVM, Pubkey, Signer, TestHelpers};
