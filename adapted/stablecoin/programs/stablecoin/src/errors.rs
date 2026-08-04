@@ -12,4 +12,6 @@ pub enum StablecoinError {
     NotMinter,
     #[msg("Arithmetic overflow")]
     Overflow,
+    #[msg("Arithmetic underflow occurred during calculation")]
+    MathUnderflow, 
 }

@@ -58,7 +58,7 @@ pub fn handler(ctx: Context<MintTokens>, amount: u64) -> Result<()> {
     let remaining = minter_config
         .allowance
         .checked_sub(minter_config.amount_minted)
-        .ok_or(StablecoinError::ExceedsAllowance)?;
+        .ok_or(StablecoinError::MathUnderflow)?;
     require!(amount <= remaining, StablecoinError::ExceedsAllowance);
 
     minter_config.amount_minted = minter_config
