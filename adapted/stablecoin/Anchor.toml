@@ -8,7 +8,7 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-stablecoin = "rYXfi25x9JMgau82aGMJMVUokq7JzueqehiJUmwR97Q"
+stablecoin = "HY9G4rvV4sfxEBZ6VUc2m5YZaVfAVuAV55FT1UTUTnvv"
 
 [provider]
 cluster = "localnet"
