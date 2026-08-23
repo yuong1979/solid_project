@@ -2,7 +2,7 @@
 
 Master rolling checklist for the CDP Stablecoin Protocol cleanup. Process through in sequence; check boxes off as completed. This carries across sessions — `context-dump` brings the conversation, this file carries the state. Phases are informational groupings, not gates — you may stop anywhere and resume at the next unchecked box.
 
-Last updated: 2026-08-22 (gitHEAD 688bd2e, pushed, clean)
+Last updated: 2026-08-22 (gitHEAD 2c2f2f4, pushed; working tree has only the uncommitted `.claude/context-dump-latest.md`, by design)
 
 **Session hand-off:** `.claude/context-dump-latest.md` carries the latest session's conversation. Next session: read it first, then resume from the first unchecked box below.
 
