@@ -2,7 +2,7 @@
 
 Master rolling checklist for the CDP Stablecoin Protocol cleanup. Process through in sequence; check boxes off as completed. This carries across sessions — `context-dump` brings the conversation, this file carries the state. Phases are informational groupings, not gates — you may stop anywhere and resume at the next unchecked box.
 
-Last updated: 2026-08-22 (gitHEAD 2c2f2f4, pushed; working tree has only the uncommitted `.claude/context-dump-latest.md`, by design)
+Last updated: 2026-08-23 (α=2 prose fix committed)
 
 **Session hand-off:** `.claude/context-dump-latest.md` carries the latest session's conversation. Next session: read it first, then resume from the first unchecked box below.
 
@@ -10,28 +10,30 @@ Last updated: 2026-08-22 (gitHEAD 2c2f2f4, pushed; working tree has only the unc
 
 ## Phase 0 — Finish current walkthrough (IN PROGRESS)
 
-- [ ] Teach `W_Total` to user (last formula; the anchoring drill for `W_Total` + the revenue split was skipped — offer it again or mark done per user preference).
-- [ ] Finish error scan of spec §1–§7 + Appendices for more math/prose inconsistencies (α=2 bug already found; keep the plain-English-walkthrough method while scanning).
+- [x] Teach `W_Total` to user (last formula; anchoring drill completed — W_Total = D_psm + D_sp + D_red = the pro-rata denominator; =0 → Path A peacetime, >0 → Path B triage, >0.80 → circuit breaker).
+- [x] Finish error scan of spec §1–§7 + Appendices for more math/prose inconsistencies — DONE (α=2 bug found + fixed in Phase 1; no other math/prose bugs surfaced in scan). Keep the plain-English-walkthrough method while carrying this forward.
 
 **Continue-from:** ceilings 1–3 done, deficits 4–6 done, exponent/alpha lesson done. Formula walkthrough method: plain-English word-reading (e.g. "R_psm = Price of INF × Quantity held ÷ Supply printed") + one-line rule + concrete pretend-numbers example.
 
 ---
 
-## Phase 1 — Bug fix: §5.3 α=2 prose (APPROVED, do now)
+## Phase 1 — Bug fix: §5.3 α=2 prose (DONE 2026-08-23)
 
-- [ ] Reword `cdp-stablecoin-spec-v2.md` §5.3 rationale + worked-example narration so it says squaring *soft-throttles* the Stability Pool (x² ≤ x for 0–1, shifted money to Redemption) instead of "dominates." Also fix App C.7 line which repeats the same false "dominates" claim.
-- [ ] Run `python3 cdp-stablecoin-protocol/sync_check.py` and keep the gate green (minimal # of mirrors to touch, since it's prose-only).
+- [x] Reworded `cdp-stablecoin-spec-v2.md` §5.3 rationale (line ~239) + worked-example narration (line ~282) + App C.7 (line ~548): squaring now correctly described as *soft-throttling* the Stability Pool (x² ≤ x → deficit 0.4→0.16, share 66.7%→44.4%, money shifts to Redemption $5,556 vs SP $4,444) instead of "dominating."
+- [x] Ran `python3 cdp-stablecoin-protocol/sync_check.py` — gate green (0 errors; 5 pre-existing TOC/pointer warnings unrelated). No mirror changes needed (overview/glossary already factual on α).
 
-**Continue-from:** bug fully diagnosed and decisions locked. The "fix now" choice was already made (don't fold into Phase 4 — same paragraphs get re-touched by the sweep, but fix first so the doc is truthful during testing).
+**Result:** α=2 kept; the sweep (old Phase 3) still decides whether SP should be throttled or prioritized.
 
 ---
 
-## Phase 2 — Extend sync_check.py with formula-match guard
+## Phase 2 — Extend sync_check.py with formula-match guard (DONE 2026-08-23)
 
-- [ ] Add machine check: spec §5.3 formulas byte/shape-match `simulator.py` deficits, via a small symbol map (`vault_debt↔D_non-PSM`, `k_red↔K_red`, `k_sp↔K_sp`, `R_psm↔get_psm_solvency_ratio`, etc.). Not literal byte-match — shape match through the map.
-- [ ] This upgrades the sync gate from "documents consistent" to "documents consistent + simulator mirrors spec." Test with a deliberate mismatch to prove it fails.
+- [x] Added **Check G** to `cdp-stablecoin-protocol/sync_check.py`: shape-matches spec §5.3 deficit formulas ↔ `simulator.py` via a symbol map that canonicalizes both notations to a shared shape (`max(0,1-R)^LIN`, `max(0,(K-S)/K)^SP`, `max(0,(C-RR)/C)^LIN`).
+- [x] Enforces the α-family separation (PSM+Redemption→linear family; Stability Pool→SP family) — the structural invariant the α=2 fix relies on.
+- [x] Added `--selftest` mode proving the guard fires on deliberate mismatches (SP keyed to linear alpha, Red keyed to SP alpha, etc.); gate stays green (0 errors, 5 pre-existing warnings).
+- [x] Run: `python3 cdp-stablecoin-protocol/sync_check.py [--selftest]`.
 
-**Continue-from:** agree the symbol-map approach; `sync_check.py` lives at `cdp-stablecoin-protocol/sync_check.py`, checks A–F today, none cover simulator.py.
+**Note:** because the sweep (next phase) re-points α in both files, Check G keeps spec and simulator forced in lockstep while you explore the alpha family.
 
 ---
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """sync_check.py — Linked-document consistency verifier for CDP Stablecoin Protocol.
 
-Checks A-F from MIGRATION-AND-SYNC-PLAN.md. Stdlib only.
-Usage: python3 sync_check.py [--files <glob>]
-       python3 sync_check.py               # check all files
+Checks A-G from MIGRATION-AND-SYNC-PLAN.md. Stdlib only.
+G validates spec §5.3 <-> simulator.py formula-shape parity.
+Usage: python3 sync_check.py [--selftest]
+       python3 sync_check.py [--selftest]      # --selftest verifies Check G fires on mismatch
+       python3 sync_check.py                    # check all files
 """
 
 import json
@@ -21,6 +23,7 @@ overview_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-overview.md")
 glossary_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-glossary.md")
 readme_path = os.path.join(SCRIPT_DIR, "README.md")
 config_path = os.path.join(SCRIPT_DIR, "config.json")
+sim_path = os.path.join(SCRIPT_DIR, "simulator.py")
 
 
 def read(path):
@@ -49,6 +52,7 @@ spec_lines = read_lines(spec_path)
 overview_lines = read_lines(overview_path)
 glossary_lines = read_lines(glossary_path)
 readme_lines = read_lines(readme_path)
+sim_text = read(sim_path)
 
 # ---- Helpers ----
 
@@ -334,6 +338,137 @@ for i, line in enumerate(readme_lines, 1):
             errors.append(
                 f"F README.md:{i} — Appendix {let} has no matching appendix header"
             )
+
+# ===== CHECK G: Formula-shape parity (spec §5.3 <-> simulator.py) =====
+#
+# Not literal byte-match. Both the spec's math notation and the simulator's
+# Python are normalized into a shared canonical shape via a symbol map, then
+# compared against the expected per-pool canonical. This catches structural
+# drift (a deficit re-shaped, or the Stability Pool's alpha family swapped for
+# the linear one) that a value-sentinel can't see.
+
+# name -> (regex prefix used to locate its definition, expected canonical)
+G_EXPECTED = {
+    "D_psm": "max(0,1-R)^LIN",
+    "D_sp": "max(0,(K-S)/K)^SP",
+    "D_red": "max(0,(C-RR)/C)^LIN",
+}
+
+
+def _canon_spec(frag):
+    """Normalize one spec (§5.3) formula line into canonical shape."""
+    x = frag
+    x = re.sub(r"\(α_[^)]*\)", "", x)
+    x = re.sub(r"max\s*\(\s*0,", "max(0,", x)
+    x = re.sub(r"1\s*[−‐-]\s*R_psm", "1-R", x)
+    x = re.sub(r"\(\s*K_sp\s*[−‐-]\s*S_ratio\s*\)\s*/\s*K_sp", "(K-S)/K", x)
+    x = re.sub(
+        r"\(\s*C_red\s*[−‐-]\s*RedemptionReserve\s*\)\s*/\s*C_red", "(C-RR)/C", x
+    )
+    x = re.sub(r"\^α_psm|\^α_red", "^LIN", x)
+    x = re.sub(r"\^α_sp", "^SP", x)
+    return re.sub(r"\s+", "", x)
+
+
+def _canon_sim(frag):
+    """Normalize one simulator assignment line into the same canonical shape."""
+    x = frag
+    x = re.sub(r"max\s*\(\s*0\.0,", "max(0,", x)
+    x = re.sub(r"1\.0\s*-\s*r_psm", "1-R", x)
+    x = re.sub(r"\(\s*self\.k_sp\s*-\s*s_ratio\s*\)\s*/\s*self\.k_sp", "(K-S)/K", x)
+    x = re.sub(
+        r"\(\s*c_red\s*-\s*self\.redemption_reserve\s*\)\s*/\s*c_red",
+        "(C-RR)/C",
+        x,
+    )
+    x = re.sub(r"\*\*\s*self\.alpha_linear", "^LIN", x)
+    x = re.sub(r"\*\*\s*self\.alpha_sp", "^SP", x)
+    return re.sub(r"\s+", "", x)
+
+
+def _spec_frag(name):
+    m = re.search(name + r"\s*=\s*([^\n]+)", spec_text)
+    return m.group(1) if m else None
+
+
+def _sim_frag(name):
+    m = re.search(name + r"\s*=\s*([^;\n]+)", sim_text)
+    return m.group(1) if m else None
+
+
+for _name, _target in G_EXPECTED.items():
+    _sf = _spec_frag(_name)
+    _sif = _sim_frag(_name.lower())
+    if _sf is None:
+        errors.append(f"G spec §5.3 — could not locate '{_name} = ' definition")
+        continue
+    if _sif is None:
+        errors.append(
+            f"G simulator.py — could not locate '{_name.lower()} = ' assignment"
+        )
+        continue
+    _sc = _canon_spec(_sf)
+    _sic = _canon_sim(_sif)
+    if _sc != _target:
+        errors.append(
+            f"G spec §5.3 {_name} formula shape mismatch: got {_sc!r}, expected {_target!r}"
+        )
+    if _sic != _target:
+        errors.append(
+            f"G simulator.py {_name} shape mismatch: got {_sic!r}, expected {_target!r}"
+        )
+
+
+def _selftest():
+    """Prove Check G fires on deliberate mismatch. No file writes; in-memory only."""
+    failures = []
+
+    # Known-good fragments -> must canonicalize to the expected target.
+    good_spec = {
+        "D_psm": "max(0, 1 − R_psm)^α_psm",
+        "D_sp": "max(0, (K_sp − S_ratio) / K_sp)^α_sp",
+        "D_red": "max(0, (C_red − RedemptionReserve) / C_red)^α_red",
+    }
+    good_sim = {
+        "d_psm": "max(0.0, 1.0 - r_psm) ** self.alpha_linear",
+        "d_sp": "max(0.0, (self.k_sp - s_ratio) / self.k_sp) ** self.alpha_sp",
+        "d_red": "max(0.0, (c_red - self.redemption_reserve) / c_red) ** self.alpha_linear",
+    }
+    for name, target in G_EXPECTED.items():
+        if _canon_spec(good_spec[name]) != target:
+            failures.append(f"spec {name} good-canonical mismatch")
+        if _canon_sim(good_sim[name.lower()]) != target:
+            failures.append(f"sim {name} good-canonical mismatch")
+
+    # Deliberate mismatches -> canonical must NOT equal target (guard must flag).
+    bad_sim = {
+        "d_sp": "max(0.0, (self.k_sp - s_ratio) / self.k_sp) ** self.alpha_linear",
+        "d_red": "max(0.0, (c_red - self.redemption_reserve) / c_red) ** self.alpha_sp",
+        "d_psm": "max(0.0, 1.0 - r_psm) ** self.alpha_sp",
+    }
+    sim_to_key = {"d_psm": "D_psm", "d_sp": "D_sp", "d_red": "D_red"}
+    for name, frag in bad_sim.items():
+        if _canon_sim(frag) == G_EXPECTED[sim_to_key[name]]:
+            failures.append(f"sim {name} did NOT flag a deliberate mismatch")
+
+    bad_spec_doc = (
+        "max(0, (K_sp − S_ratio) / K_sp)^α_psm"  # SP pool keyed to linear alpha
+    )
+    if _canon_spec(bad_spec_doc) == G_EXPECTED["D_sp"]:
+        failures.append("spec D_sp did NOT flag SP pool keyed to linear alpha")
+
+    return failures
+
+
+if "--selftest" in sys.argv:
+    _fails = _selftest()
+    if _fails:
+        print("SELFTEST FAIL:")
+        for f in _fails:
+            print(f"  - {f}")
+        sys.exit(1)
+    print("SELFTEST PASS — Check G canonicalizers + mismatch detection verified.")
+    sys.exit(0)
 
 # ===== SUMMARY =====
 

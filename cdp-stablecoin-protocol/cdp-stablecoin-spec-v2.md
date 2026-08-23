@@ -236,7 +236,7 @@ Redemption Deficit:  D_red = max(0, (C_red − RedemptionReserve) / C_red)^α_re
 - `R_psm` = PSM Solvency Ratio (§5.5). `S_ratio` = Stability Pool liquidity / Global vault debt (§5.6). `K_sp` = Stability Pool target cap (~25% TBD). `C_red` = Redemption Reserve ceiling (§5.4).
 - `max(0, …)` enforces that a full/over-full pool contributes **zero** deficit — a full pool is never penalized for being over-capitalized.
 - **What the score numbers mean:** each deficit runs 0–1. A score of 0 means the pool is at or above where it should be; a score approaching 1 means it is badly stretched and needs revenue first.
-- **Why the Stability Pool's score is squared:** in a DeFi crash, unsettled liquidations cause immediate catastrophic insolvency, so squaring its deficit makes it grow the fastest and dominate the others during severe stress — a built-in priority override, without rigid code logic. *(TBD — scaling curve calibration — App A #15.)*
+- **Why the Stability Pool's score is squared:** in a DeFi crash, unsettled liquidations cause immediate catastrophic insolvency, so the truncation of the deficit was intended to give it a fast-growing priority override. But for a 0–1 deficit a square *shrinks* the score (`x² ≤ x`), so under `α_sp = 2` the Stability Pool claims a **smaller** share of triage revenue than a linear pool at the same shortfall — in effect a **soft-throttle**, not a priority boost. Whether the Stability Pool should instead be throttled or prioritized is exactly what the α sweep resolves. *(TBD — scaling curve calibration — App A #15.)*
 
 **Total Crisis Weight (`W_Total`)**
 ```
@@ -279,7 +279,7 @@ Stability Pool:  0.16 / 0.36 = 44.4%     → $4,444
 Redemption Res.:  0.2 / 0.36 = 55.6%     → $5,556
 Borrower Overflow:                      → $0
 ```
-Even though the Stability Pool's raw dollar shortfall ($1M) exceeded the Redemption Reserve's ($400k), the exponential (α = 2) factor leveled the field. Both fires were attended at the same time — the Stability Pool's squared score pulled its share up despite its larger dollar shortfall. The exponential weight did its job.
+Even though the Stability Pool's raw dollar shortfall ($1M) exceeded the Redemption Reserve's ($400k), squaring *shrank* its deficit from 0.4 to 0.16, landing it **below** the Redemption Reserve's linear 0.2. So revenue tilted **away** from the pool with the larger shortfall — the Redemption Reserve received more ($5,556) than the Stability Pool ($4,444). That is the soft-throttle effect of `α_sp = 2`, not the "priority override" a squaring is often (incorrectly) assumed to be. Both fires were still attended at the same time — but whether the Stability Pool should be *harder*-weighted rather than throttled is precisely what the α sweep (§D) must decide.
 
 **Autonomous circuit breaker**
 If `W_Total` crosses an absolute safety threshold (**v1 candidate: `> 0.80`**, TBD pending simulation), the protocol rejects new mint / vault-open txs and protects the base from added balance-sheet risk. The freeze auto-lifts the moment pro-rata distributions reduce `W_Total` below the threshold. *(TBD — threshold & scope — App A #8.)*
@@ -545,7 +545,7 @@ Identified attack vectors and structural risks to resolve before/with simulation
 
 ### C.7 The 3-front "DeFi Doom Loop"
 - **Risk:** A black-swan SOL crash bombs all three defensive fronts simultaneously: (1) PSM Reserve asset value drops (`R_psm` crashes); (2) vaults breach 90% LTV and the Stability Pool drains; (3) panic selling drives peg below $1.00 and the Redemption Reserve depletes.
-- **Mitigation in v1:** Pro-rata proportional shifting (§5.3). SYR computes deficits for all three pools simultaneously and splits revenue across every endangered pool, weighted by severity. The Stability Pool's exponential (α = 2) scaling ensures liquidation defense naturally dominates during catastrophic stress without ignoring the others.
+- **Mitigation in v1:** Pro-rata proportional shifting (§5.3). SYR computes deficits for all three pools simultaneously and splits revenue across every endangered pool, weighted by severity. The Stability Pool's `α_sp = 2` exponent soft-throttles its deficit (`x² ≤ x` for 0–1), so it claims a **smaller** share than a linear pool at the same shortfall — it does not dominate liquidation defense. Whether this throttling is the right shape is an open calibration question (§5.3, §D).
 
 ### C.8 PSM undercollateralization on market crash
 - **Risk:** Stablecoins minted through the upper-peg Direct Minting Window are backed 1:1 with zero buffer. A 20% INF crash leaves the PSM Reserve undercollateralized — unhealed, this collapses the floor peg on redemption.
