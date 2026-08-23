@@ -1,0 +1,154 @@
+# CDP Stablecoin Protocol — Simulation Suite
+
+Pro-rata deficit-weighted simulator + parametric grid-search framework for the
+CDP stablecoin protocol's Sovereign Yield Router (SYR). Implements the model in
+`cdp-stablecoin-spec-v2.md`, §5.3 (allocation math) and Appendix D
+(grid-search framework).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `cdp-stablecoin-spec-v2.md` | Full design spec (body §1–§7 + Appendices A–D). Appendix D documents the simulation framework. |
+| `cdp-stablecoin-overview.md` | One-page protocol overview. |
+| `simulator.py` | Core `SovereignCDPSimulator` class + grid-search orchestrator + 3 run modes. |
+| `config.json` | Parameter matrix (ranges + defaults) read by `simulator.py`. Edit this to tune the grid. |
+| `requirements.txt` | Python deps (`pandas`). |
+| `.venv/` | Project virtualenv (created below; git-ignored). |
+
+## Setup (one-time)
+
+The simulator runs inside a project venv. Create it and install deps:
+
+```bash
+cd cdp-stablecoin-protocol
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+> pandas is the only dependency. It is used only for pretty-printing the demo
+> table; the core engine and grid search use only the stdlib, so the simulator
+> still runs (with plainer tabular output) if pandas is absent.
+
+## Running
+
+All commands use the venv's interpreter (`.venv/bin/python3`). Three modes:
+
+```bash
+# 1. demo — reproduces the doc's 3-hour crash example, prints a table.
+.venv/bin/python3 simulator.py demo
+
+# 2. single — one full 72-step scenario with defaults, prints per-step table + summary.
+.venv/bin/python3 simulator.py single
+
+# 3. grid — full parametric grid search over every parameter combination in config.json.
+#    Writes simulation_results.sqlite3 (per-step + per-run tables) and simulation_results.csv (run summaries).
+.venv/bin/python3 simulator.py grid
+
+#    grid smoke test (cap at N permutations):
+.venv/bin/python3 simulator.py grid --limit 20
+```
+
+## What the grid search does
+
+For every combination in `config.json` → `parameters` (a 7-dimensional grid:
+time_step_minutes, staking_apy, volume_multiplier, arb_threshold,
+liquidation_delay_steps, k_sp, k_red), `simulator.py`:
+
+1. Builds a 72-step crash scenario: a 40% SOL drawdown spread over the first 6
+   steps, with decaying panic redemptions.
+2. Runs the SYR per step: computes the PSM/Stability/Redemption deficit weights
+   and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers) or
+   Path B (triage → pro-rata split), evaluates the circuit breaker.
+3. Records every step and a per-run summary.
+
+Each run produces up to 6144 permutations (4×3×4×4×4×4×4 row when all ranges are
+set). Use `--limit` for a quick smoke test.
+
+## Output schema
+
+**`simulation_results.sqlite3`** — two tables:
+
+- `steps` — one row per simulated step per run. Key columns: `run_label`,
+  `step`, `sol_price`, `vault_debt`, `psm_debt`, `stability_pool`,
+  `redemption_reserve`, `psm_reserve_usd`, `r_psm`, `s_ratio`, `w_total`,
+  `path` (`peacetime`/`triage`), `borrower_overflow_step`,
+  `circuit_breaker_active`, `system_insolvent`, plus the parameter columns for
+  that run.
+- `run_summaries` — one row per run. Key columns: `run_label`, `insolvent`,
+  `max_w_total`, `final_w_total`, `hours_in_triage`, `circuit_breaker_ever_active`,
+  `borrower_overflow_total`, plus the parameter columns.
+
+**`simulation_results.csv`** — the `run_summaries` table in flat CSV form.
+
+## Spotting failure patterns (query the DB)
+
+These are the three classic DeFi failure modes from Appendix D. Run them against
+`simulation_results.sqlite3` after a grid run:
+
+```bash
+.venv/bin/python3 - <<'PY'
+import sqlite3
+conn = sqlite3.connect("simulation_results.sqlite3")
+
+# 1. "Too-Slow-to-Heal" Loop: not insolvent, but W_Total > 0 for > 48 straight hours.
+#    (tune k_sp / k_red UP — caps too low to gain defensive traction)
+print("--- Too-Slow-to-Heal candidates ---")
+print(conn.execute("""
+    SELECT run_label, hours_in_triage, total_steps, max_w_total
+    FROM run_summaries
+    WHERE insolvent = 0 AND hours_in_triage > 48
+    ORDER BY hours_in_triage DESC LIMIT 20
+""").fetchall())
+
+# 2. "Front-Running" Leak: Redemption Reserve empties before first liquidation.
+#    (α weighting is off — over-defends liquidations, floor peg collapses)
+print("--- Front-Running Leak candidates ---")
+print(conn.execute("""
+    SELECT s.run_label, MIN(s.step) AS first_zero_red
+    FROM steps s
+    WHERE s.redemption_reserve <= 0
+    GROUP BY s.run_label
+    ORDER BY first_zero_red LIMIT 20
+""").fetchall())
+
+# 3. "LTV Trap": breaks despite a SLOW price drop (slow step + high liq latency).
+print("--- LTV Trap candidates ---")
+print(conn.execute("""
+    SELECT run_label, insolvent, max_w_total, liquidation_delay_steps, time_step_minutes
+    FROM run_summaries
+    WHERE insolvent = 1 AND liquidation_delay_steps >= 3 AND time_step_minutes >= 30
+    LIMIT 20
+""").fetchall())
+PY
+```
+
+## Tuning
+
+Edit `config.json`:
+
+- `parameters` — the grid ranges (the values permutated in `grid` mode).
+- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s.
+- `simulation_defaults` — starting pool balances, debt, revenue, k_sp/k_red
+  defaults used by `demo`/`single`.
+- `scenario_defaults` — crash shape (total steps, crash steps, total drop %,
+  peak panic redemption, decay).
+
+The doc lists every range's DeFi rationale in Appendix D ("Parameter matrix —
+what to test & why"). All hard-coded values are **v1 candidates, TBD pending
+simulation** — the point of the grid search is to find where they break.
+
+## For the next agent
+
+- Run `python3 sync_check.py` after any doc/parameter change to verify linked-doc consistency. Fix all errors before proceeding.
+- The simulator is a *reference* model, not the production Rust/Anchor program.
+  Its job is to find the breaking points of the v1 candidate parameters before
+  audit.
+- Core math to keep faithful: the three deficit formulas and the Path A / Path B
+  split in `run_crank_turn` (these mirror §5.3 of the design doc exactly).
+  If you change the allocation logic, update both the code and the doc together.
+- `simulate_market_event` applies liquidations immediately when
+  `liquidation_delay <= 0` (faithful to the doc's worked example) and queues them
+  otherwise (to support the `liquidation_delay_steps` parameter).
+- `process_pending_liquidations` must be called each step when delay > 0; it is
+  invoked inside `run_scenario` (used by `single`/`grid`), not the bare `demo`.

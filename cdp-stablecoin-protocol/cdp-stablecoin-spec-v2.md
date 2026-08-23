@@ -1,0 +1,608 @@
+# CDP Stablecoin — Protocol Specification (v2)
+
+> A CDP stablecoin on Solana built on a Liquity V2 base layer with Sanctum INF productive collateral and a walled-garden pINF bonding curve. Core thesis: a **sovereign minting monopoly** — the protocol mints its own dollars, so interest recycles back to the borrower base via the **Sovereign Yield Router (SYR)** during peacetime, making loans self-paying. One-page overview in `cdp-stablecoin-overview.md`.
+
+**Status:** Working model (v2 draft). Body sections cover the decided mechanics; on-demand reference lives in Appendices A–D. Open items are listed inline as `(TBD — App A #N)` and consolidated in **Appendix A**. Terminology is defined centrally in `cdp-stablecoin-glossary.md`.
+
+## Table of Contents
+
+**Body**
+
+- §1 Overview & Design Thesis
+  - 1.1 Minting engine thesis
+  - 1.2 Model contrast — P2P vs sovereign
+  - 1.3 Net rate & the self-paying loop
+  - 1.4 System map (component → section index)
+  - 1.5 Self-paying loop gating (→ §5.3, §6)
+- §2 Collateral Stack (3 Layers)
+  - 2.1 Layer A — Sanctum INF (base asset)
+  - 2.2 Layer B — pINF wrapper (bonding curve)
+  - 2.3 Layer C — CDP vault
+  - 2.4 INF-floor LTV indexing (→ §3.4)
+  - 2.5 Flow summary (entry / exit)
+- §3 Vault Terms — Interest Rate & LTV
+  - 3.1 Interest rate — fixed parameters
+  - 3.2 Candidate rate mechanisms (A / B / C)
+  - 3.3 Oracle manipulation defense — TWAR
+  - 3.4 Final LTV rule (incl. INF-floor LTV indexing — full rule)
+- §4 Protocol Treasury & Revenue
+  - 4.1 Revenue capture — all five sources + Operating Buffer
+- §5 Peg Crisis, Liquidity Defense & Allocation
+  - 5.1 The four defensive pools (what exists)
+  - 5.2 The stress fronts & borrower-collateral isolation
+  - 5.3 The decision engine — deficits, W_Total, Path A/B
+  - 5.4 Redemption Reserve (lower-peg, Tier 1)
+  - 5.5 PSM Reserve (upper-peg, Tier 1)
+  - 5.6 Stability Pool (vault insolvency, Tier 2)
+- §6 Borrower Overflow — the Reward Tail
+  - 6.1 What it is — the self-paying loop (Path A)
+  - 6.2 When it activates — gating (→ §5.3)
+  - 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
+  - 6.4 Effects — negative net rate & time-to-repayment
+- §7 Automation Premium (+1.50%) & Crank Architecture
+  - 7.1 Purpose & budget — funds the hourly crank
+  - 7.2 Incentivized open crank (no Solana cron)
+  - 7.3 Crank runs the SYR allocation
+  - 7.4 Lazy Global Reward Index
+  - 7.5 Unified State Account
+
+**Appendices**
+
+- Appendix A — Open Design Items
+- Appendix B — Excluded Alternative Architectures
+- Appendix C — Security Risk Register (C.1–C.8)
+- Appendix D — Modeling & Simulation Framework
+
+---
+
+## How to read this document
+
+- **Body (§1–§7)** — the decided design. Read top to bottom.
+- **Appendices (A–D)** — reference you consult on demand, not by accident: Open Items (A), excluded architectures (B), security register (C), modeling/simulation (D).
+- **Decision digest** (below) — a stable map of the fixed decisions so you can skim before the detail.
+
+## Decision digest
+
+One row per **resolved** decision. Numeric v1 candidates are deliberately excluded — they are untested and live in Appendix D pending simulation.
+
+| Decision | Statement | Body ref |
+|---|---|---|
+| Sovereign minting engine | Protocol mints its own dollars; no external USD depositors. | §1 |
+| Protocol Treasury | Single capital-holding account consolidates all protocol revenue; the SYR reads and distributes it each Crank. | §4 |
+| Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × RHS × LW`. | §4, §6 |
+| Three-layer collateral | INF → pINF (bonding curve) → CDP vault → stablecoin. | §2 |
+| INF-floor LTV indexing | LTV priced off raw INF floor, never the floating pINF curve price. | §2, §3 |
+| Fixed global rate | One floating global rate; no per-user rates. | §3 |
+| Automation Premium | +1.50% funds the hourly crank/operating costs. | §3, §7 |
+| One fixed LTV ceiling | Single max LTV / liquidation threshold for all vaults (~90%). | §3 |
+| Hybrid PSM | Native-LST PSM protected by a revenue-shifting cushion. | §5.5 |
+| Autonomous allocation | Pro-rata deficit-weighted; no governance. | §5.3 |
+| Stability Pool isolation | Liquidations route to the pool, never the bonding curve. | §5.6, App B |
+| Open incentivized crank | Permissionless hourly state update outsourced to MEV bots. | §7 |
+
+---
+
+# Body
+
+## 1. Overview & Design Thesis
+
+### 1.1 Minting engine thesis
+The protocol is a **minting engine** — it mints its own dollars; no external USD depositors demand a yield.
+
+After the +1.50% Automation Premium covers operating cost (§7), the remaining interest captured from vaults is routed through the **Sovereign Yield Router (SYR)** (§5) across four pools. In peacetime, once every pool is at ceiling, the surplus overflows to borrowers and their loans self-pay.
+
+### 1.2 Model contrast — P2P vs sovereign
+| Model | Value Flow |
+|---|---|
+| Peer-to-peer lending (Kamino, MarginFi) | Zero-sum — borrower's loss = depositor's gain; value leaks out |
+| Sovereign minting engine (this protocol) | Positive-sum compound loop — value stays inside and compounds against the debt |
+
+### 1.3 Net rate & the self-paying loop
+The nominal rate need not be competitive on paper — it recycles rather than leaks. What matters is the **net value to the user**, which can go deeply negative: a 5.00% nominal rate minus staking-yield and swap-fee credits is a negative net rate, so the loan balance shrinks. The full mechanics of this reward tail live in §6.
+
+### 1.4 System map (component → section index)
+The design below is a set of coupled mechanisms serving that thesis:
+
+| Component | Ref |
+|---|---|
+| Collateral stack — INF → pINF → stablecoin | §2 |
+| Protocol Treasury & revenue | §4 |
+| Interest rate & LTV terms | §3 |
+| Peg crisis, liquidity defense & allocation | §5 |
+| Borrower Overflow — the reward tail | §6 |
+| Hourly Crank & lazy reward index | §7 |
+
+### 1.5 Self-paying loop gating (→ §5.3, §6)
+The self-paying loop is protected by gating: Borrower Overflow rewards only in peacetime; any pool deficit freezes it and splits revenue across the endangered pools (canonical in §5.3). Borrower Overflow's own mechanics live in §6.
+
+---
+
+## 2. Collateral Stack (3 Layers)
+
+### 2.1 Layer A — Sanctum INF (base asset)
+- Consolidates multiple Solana LSTs (JitoSOL, bSOL, mSOL, JupSOL) into one unified LST → diversified validator exposure.
+- Earns a continuous baseline Solana staking yield (bear-market floor revenue).
+
+### 2.2 Layer B — pINF wrapper (bonding curve)
+- Raw INF pushed through the protocol's bonding curve **mints pINF**; burning pINF returns raw INF.
+- The protocol holds a monopoly over INF↔pINF conversion; all volume flows through the curve.
+- **Entry/exit fees** (~0.3% each side) are the primary revenue capture point. **During panic exits**, burn-volume surge pumps fees directly into the Protocol Treasury (§4) — users leaving fund healing for those who stay.
+- Curve price **floats on mint/burn demand**: minting (borrowers entering) pushes pINF *above* raw INF's market price (curve premium); burning pushes it *below* (curve discount). The premium/discount vs. raw INF on Jupiter is the arbitrage spread HFT bots capture by routing through the curve — every bot swap pays the protocol.
+- pINF is **productive collateral**: it carries the underlying INF staking yield.
+
+### 2.3 Layer C — CDP vault
+- pINF locked as collateral → **mints the native $1.00 stablecoin**.
+- Closing a loan: return stablecoin to burn debt → unlock pINF → unwrap through the curve (pay exit fee) → receive raw INF.
+
+### 2.4 INF-floor LTV indexing (→ pointer to §3.4)
+LTV is computed against the raw INF floor price, never the floating pINF curve price. The full rule and rationale live in §3.4.
+
+### 2.5 Flow summary (entry / exit)
+```
+ENTRY:  Raw INF → [Bonding Curve] → pINF → [CDP Vault] → Stablecoin ($1.00)
+EXIT:   Stablecoin → [CDP Vault] → pINF → [Bonding Curve] → Raw INF
+```
+
+---
+
+## 3. Vault Terms — Interest Rate & LTV
+
+### 3.1 Interest rate — fixed parameters
+*(OPEN — App A #1.)* Oracle-tracked market rate + 1.50% premium is the current leading candidate; alternatives under evaluation.
+
+**Fixed parameters regardless of mechanism chosen:**
+- **No per-user rates.** Everyone in the single global pool shares **one floating global rate**.
+- The **+1.50% Automation Premium is KEPT** in all variants (see §7).
+
+### 3.2 Candidate rate mechanisms (A / B / C)
+
+| Option | Description | Oracle role |
+|---|---|---|
+| **A. Oracle-tracked market rate + premium** *(leading)* | Pyth samples volume-weighted average borrow rate across Solana money markets (Kamino, MarginFi); protocol sets base to that average + 1.50% Automation Premium. | Rate-setting |
+| **B. Protocol-set, independent of market** | Rate set high (e.g., 8%) directly by the protocol, justified by the sovereignty thesis (rate recycles to SYR; external tracking moot). | Price/volatility only |
+| **C. Hybrid** | Oracle baseline with protocol override capability. | Rate-setting with override |
+
+### 3.3 Oracle manipulation defense — TWAR
+If Option A is chosen, a raw live feed is a flash-loan vector: an attacker could warp Kamino/MarginFi borrow rates for one block and spike the protocol's global rate at that exact sample.
+
+**Fix:** the rate is computed as a **Time-Weighted Average Rate (TWAR)** over a rolling 24-hour window. Sustaining warped rates across a full day costs millions, neutralizing the exploit. *(TBD — hard floor / elastic ceiling — App A #4.)*
+
+### 3.4 Final LTV rule (incl. INF-floor LTV indexing — full rule)
+- **ONE fixed maximum LTV / liquidation threshold for ALL vaults** (e.g., ~90%).
+
+**INF-floor LTV indexing** (collateral-valuation rule, from §2.4):
+- **LTV is calculated against the virtual floor price of raw INF, not the floating pINF curve price.** This insulates liquidation logic from curve-price noise: if the bonding curve discounts pINF sharply during an existential crisis, indexing to the floating price would trigger artificial liquidation cascades even when raw INF/SOL are stable.
+- The pINF curve price is a revenue capture and redemption mechanism, not a collateral-valuation oracle.
+
+---
+
+## 4. Protocol Treasury & Revenue
+
+All protocol revenue is captured into a single **Protocol Treasury** — the capital-holding account. The **Sovereign Yield Router (SYR)** is the allocation engine beside it: each hourly Crank it reads the Treasury plus system state (PSM solvency, Stability-Pool safety ratio, peg price, total debt) and directs that revenue across the four pools. The SYR holds no capital — defensive funds physically live in the pools or the Treasury.
+
+### 4.1 Revenue capture — all five sources + Operating Buffer
+A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a pass-through in the long run: every Crank drains its full balance into the pro-rata split, so it holds no strategic reserve by design. Allocation of the drained balance: §5.3.
+
+---
+
+## 5. Peg Crisis, Liquidity Defense & Allocation
+
+This chapter is one coupled system. The three defensive pools and the allocator that funds them are not independent components — redemptions drain a reserve, that drain raises a deficit, the deficit redirects revenue, and the Stability Pool clears bad vault debt.
+
+### 5.1 The four defensive pools (what exists)
+
+| Pool | Role | What it holds |
+|---|---|---|
+| **PSM Reserve** | Upper-peg (> $1.00) defense — backs arbitrage-minted stablecoins (§5.5) | INF/pINF from arbitrageurs |
+| **Redemption Reserve** | Lower-peg (< $1.00) Tier 1 defense (§5.4) | Liquid assets (SOL/pINF) |
+| **Stability Pool** | Tier 2 liquidation backstop (§5.6) | Native stablecoins |
+| **Borrower Overflow** | Self-paying reward loop — erodes borrower debt (§6) | Revenue directed to borrowers |
+
+The mechanics of each pool are detailed in the subsections below; they interact as one machine.
+
+### 5.2 The stress fronts & borrower-collateral isolation
+- **Upper peg (> $1.00)** — defended by the PSM, which mints against a quarantined PSM Reserve (§5.5).
+- **Lower peg (< $1.00)** — defended first by redemptions from the Redemption Reserve (§5.4), with the Stability Pool as the final liquidation backstop (§5.6).
+- **Resource allocation** — the deficit-weighted allocator (§5.3) funds all three defensive pools from a single revenue stream, and in peacetime passes the true surplus to Borrower Overflow (§6).
+
+**Borrower collateral upside is always preserved**
+Redemptions and PSM activity pay out from their own reserves, never from an individual vault's pINF collateral. Every borrower keeps 100% Solana upside regardless of redemption or arbitrage activity elsewhere. A vault is an isolated debt position; its LTV is untouched by actions elsewhere in the system.
+
+### 5.3 The decision engine — deficits, W_Total, Path A/B
+
+**In plain terms:** the allocator watches the three reserve pools. Each one scores how weak it is on a 0–1 scale; those scores add up into a single system stress number (`W_Total`). Revenue flows to the pools with the worst deficits first — and only when all three are healthy does the surplus reach borrowers.
+
+**Mechanics:** a hard-coded **pro-rata deficit-weighted allocation** governed by real-time health — no governance needed. Unlike sequential routing, which under a multi-front black swan sends 100% of revenue to a single pool and leaves the other fires unattended, the pro-rata model splits revenue across *every* endangered pool at once, weighted by severity, so no fire is ignored.
+
+*(SOL-price volatility as a *pre-emptive* trigger is **deferred to v2** — App A #7.)*
+
+**The three defensive pools and their deficit weights**
+Every hourly Crank, the SYR computes a **deficit weight** for each defensive pool — a 0–1 score of how far the pool sits below its required safety ceiling:
+
+| Pool | What its deficit means | Detailed in |
+|---|---|---|
+| **PSM Reserve** | How far its backing has fallen below 100% | §5.5 |
+| **Redemption Reserve** | How far its balance sits below its target cap | §5.4 |
+| **Stability Pool** | How far its liquidity sits below its target cap | §5.6 |
+
+```
+PSM Deficit:         D_psm = max(0, 1 − R_psm)^α_psm            (α_psm = 1, linear)
+
+Stability Pool:      D_sp  = max(0, (K_sp − S_ratio) / K_sp)^α_sp   (α_sp = 2, exponential)
+
+Redemption Deficit:  D_red = max(0, (C_red − RedemptionReserve) / C_red)^α_red
+                                                                      (α_red = 1, linear)
+```
+- `R_psm` = PSM Solvency Ratio (§5.5). `S_ratio` = Stability Pool liquidity / Global vault debt (§5.6). `K_sp` = Stability Pool target cap (~25% TBD). `C_red` = Redemption Reserve ceiling (§5.4).
+- `max(0, …)` enforces that a full/over-full pool contributes **zero** deficit — a full pool is never penalized for being over-capitalized.
+- **What the score numbers mean:** each deficit runs 0–1. A score of 0 means the pool is at or above where it should be; a score approaching 1 means it is badly stretched and needs revenue first.
+- **Why the Stability Pool's score is squared:** in a DeFi crash, unsettled liquidations cause immediate catastrophic insolvency, so squaring its deficit makes it grow the fastest and dominate the others during severe stress — a built-in priority override, without rigid code logic. *(TBD — scaling curve calibration — App A #15.)*
+
+**Total Crisis Weight (`W_Total`)**
+```
+W_Total = D_psm + D_sp + D_red
+```
+The three deficits add up into one system-wide stress score. It stays at 0 while every pool is healthy, and rises as any pool falls behind.
+
+**The two allocation paths — canonical gating statement** *(referenced from §1 and §6)*
+
+| Path | When it applies | Where revenue goes |
+|---|---|---|
+| **A. Peacetime** | `W_Total = 0` — every pool at/above ceiling | 100% → **Borrower Overflow** (self-paying loop at peak capacity; the only state in which borrower rewards are active) |
+| **B. Triage** | `W_Total > 0` — at least one pool below ceiling | **Pro-rata** across the endangered pools; Borrower Overflow = **0%** (frozen) |
+
+In Triage the revenue split is:
+```
+Share to PSM Reserve        = D_psm / W_Total
+Share to Stability Pool     = D_sp  / W_Total
+Share to Redemption Reserve = D_red / W_Total
+Share to Borrower Overflow  = 0
+```
+As each pool heals and its deficit hits zero, its weight drops out and revenue tilts toward still-endangered pools. When all deficits return to zero, the system auto-reverts to Path A.
+
+Revenue flows toward all defensive perimeters from the first slot — every pool below its ceiling receives its pro-rata share immediately. Only true net leftovers (all deficits healed) reach borrowers.
+
+**Worked example — dual-front crisis**
+*Mid-crash state:* vault debt $10M; PSM debt $2M (fully backed, `R_psm = 1.0`); Stability Pool drained to $1.5M (target `C_sp = 0.25 × $10M = $2.5M`); Redemption Reserve at $1.6M (target `C_red = 0.20 × $10M = $2.0M`). Hourly revenue: $10,000.
+
+```
+D_psm = max(0, 1 − 1.0)^1              = 0
+D_sp  = max(0, (0.25 − 0.15)/0.25)^2   = (0.4)^2 = 0.16
+D_red = max(0, (2.0M − 1.6M)/2.0M)^1   = 0.2
+
+W_Total = 0 + 0.16 + 0.2 = 0.36
+```
+Allocation of the $10,000:
+```
+PSM Reserve:        0 / 0.36 = 0%        → $0
+Stability Pool:  0.16 / 0.36 = 44.4%     → $4,444
+Redemption Res.:  0.2 / 0.36 = 55.6%     → $5,556
+Borrower Overflow:                      → $0
+```
+Even though the Stability Pool's raw dollar shortfall ($1M) exceeded the Redemption Reserve's ($400k), the exponential (α = 2) factor leveled the field. Both fires were attended at the same time — the Stability Pool's squared score pulled its share up despite its larger dollar shortfall. The exponential weight did its job.
+
+**Autonomous circuit breaker**
+If `W_Total` crosses an absolute safety threshold (**v1 candidate: `> 0.80`**, TBD pending simulation), the protocol rejects new mint / vault-open txs and protects the base from added balance-sheet risk. The freeze auto-lifts the moment pro-rata distributions reduce `W_Total` below the threshold. *(TBD — threshold & scope — App A #8.)*
+
+**Dynamic target caps**
+All three defensive ceilings are data-driven and scale with debt:
+- **PSM Reserve ceiling:** `C_psm = S_psm` (100% backing of PSM-minted stablecoins — §5.5).
+- **Redemption Reserve ceiling:** `C_red = D_non-PSM × K_red` (~20% TBD — §5.4).
+- **Stability Pool ceiling:** `C_sp = D_G × K_sp` (~25% TBD — §5.6).
+
+All coefficients require historical data collection (§D) before final calibration. *(TBD — pro-rata parameters & coefficients — App A #5, #6.)*
+
+### 5.4 Redemption Reserve (lower-peg, Tier 1)
+Redemptions settle from the **Redemption Reserve** — a dedicated pool separate from the SYR and from individual vault collateral.
+
+**Mechanism**
+1. **Peg de-pegs:** stablecoin slips below $1.00 on Jupiter.
+2. **Arbitrageur acts:** buys cheap stablecoin and redeems through the protocol for $1.00 worth of collateral.
+3. **Reserve absorbs:** protocol burns the redeemed stablecoins (contracting global supply) and pays the corresponding value in SOL/pINF **from the Redemption Reserve**.
+
+Peg-snap result: redemption shrinks global stablecoin supply → peg snaps back to $1.00.
+
+**Economic consequence — deficit-driven refill**
+A redemption drains the Reserve below `C_red`, creating a Redemption Deficit that raises the pool's weight in the SYR's pro-rata allocation (§5.3). The SYR routes a share of incoming revenue to refill it until it heals. If severe enough that `W_Total` crosses the circuit breaker, new minting freezes (§5.3). The pause/redirect applies economic pressure on high-LTV positions to de-risk while the floor is defended.
+
+**Redemption Reserve ceiling (`C_red`)**
+```
+C_red = D_non-PSM × K_red     (~20% TBD — v1 candidate)
+```
+- `D_non-PSM` = circulating stablecoin debt minted through normal CDP vaults (excludes PSM-minted stablecoins, backed 1:1 by the PSM Reserve — §5.5).
+- `K_red` = **Redemption Risk Coefficient**, derived from historical DeFi bank-run data: peak panic redemption volume as a fraction of circulating supply (typically 20–30% in major stablecoin panics).
+- The ceiling **scales fluidly** with non-PSM debt. *(TBD — Redemption Reserve peacetime baseline — App A #14.)*
+
+### 5.5 PSM Reserve (upper-peg, Tier 1)
+The PSM is **hybrid**: the instant, risk-free capital efficiency of a Native-LST PSM (to match Solana's millisecond speed), protected by a parallel revenue-shifting engine (to absorb downside volatility a pure 1:1 PSM cannot survive).
+
+**Price corridor**
+```
+$0.995  ──[ normal operation ]──  $1.005
+    ▲                                  ▲
+  lower-peg defense               upper-peg defense
+  (§5.4)                          (this section)
+```
+- v1 candidate corridor: **$0.995 – $1.005** (TBD pending simulation).
+- Inside the corridor, the protocol operates per §1. Outside, PSM overrides take effect.
+
+**Upper-peg relief valve (Price > ceiling)**
+When the stablecoin trades above the corridor ceiling, the protocol opens a temporary **Direct Minting Window** ("Arbitrage Vault"):
+
+1. **Arbitrageur deposits raw INF** — *entirely new capital*. It does not touch any existing depositor's vault; each depositor's isolated LTV is unchanged.
+2. **Protocol routes INF through the bonding curve** → wraps to pINF. Captures the standard **0.3% entry fee**.
+3. **Protocol mints stablecoins at a temporary 100% LTV** against this new pINF, with zero liquidation risk applied to the arbitrageur.
+4. **Arbitrageur sells on Jupiter** for the premium (e.g., $1.05), pockets ~4.7% risk-free profit. Peg snaps back to $1.00.
+
+**Fee revenue split (50/50)**
+Entry fee + ongoing yield from arbitrage-created pINF:
+```
+50% → PSM Reserve buffer (localized; heals 0% backing risk — below)
+50% → Treasury general distribution (pro-rata across all pools; reaches borrowers in peacetime, §6)
+```
+In peacetime the SYR share reaches borrowers as overflow — upper-peg expansion actively feeds the self-paying loop.
+
+**Why a 1:1 PSM needs the hybrid cushion — the 0% buffer problem**
+A pure 1:1 PSM mints at 100% LTV; borrower vaults have a 90% liquidation buffer, the PSM has **zero**. A 20% INF crash on 100 INF backing 10,000 stablecoins → backing worth $8,000 vs. $10,000 owed → **$2,000 unbacked shortfall** on redemption. The hybrid cushion solves this: the 50% fee share accumulates a PSM Reserve buffer during good times, and the `R_psm < 1.0` trigger (below) routes SYR revenue to heal any shortfall — without touching the borrower-reward pool's peacetime flow.
+
+**The PSM Reserve (separate component)**
+Standalone pool independent of the SYR and the Redemption Reserve. Holds INF/pINF deposited by arbitrageurs during upper-peg expansion; exists solely to back stablecoins minted through the Direct Minting Window. Replenished when `R_psm < 1.0` triggers a diversion of incoming protocol revenue to restore 100% backing. This quarantine is what keeps short-term upper-peg arbitrageur activity from freezing long-term borrowers' rewards after a crash.
+
+**PSM Solvency Ratio (`R_psm`)**
+```
+         P_INF × Q_psm
+R_psm = ───────────────
+             S_psm
+```
+- `P_INF` = current market price of INF (via Pyth/Switchboard oracle).
+- `Q_psm` = total INF physically held in the PSM Reserve.
+- `S_psm` = circulating supply of stablecoins minted specifically through the PSM upper-peg window.
+
+| State | Condition | Behavior |
+|---|---|---|
+| **Solvent** | `R_psm ≥ 1.0` | Assets cover liabilities. Excess yield can safely bypass this pool. |
+| **Undercollateralized** | `R_psm < 1.0` | Balance-sheet hole exists. SYR must intervene: routes revenue to heal (§5.3). |
+
+**PSM Reserve ceiling (`C_psm`)**
+```
+C_psm = S_psm     (100% backing)
+```
+Reached when asset value inside the Reserve equals 100% of PSM-minted stablecoin supply. When `R_psm ≥ 1.0`, the PSM Deficit is hard-zeroed and the SYR redirects revenue elsewhere. If INF appreciates beyond `C_psm` (`R_psm > 1.0`), the SYR skims excess into the Redemption Reserve (§5.4) or Borrower Overflow (§6).
+
+Cross-ref — excluded alternatives in App B. *(TBDs: upper-peg trigger price App A #9; PSM overflow routing App A #10; window freeze on unhealed buffer App A #11.)*
+
+### 5.6 Stability Pool (vault insolvency, Tier 2)
+Funded by the SYR's pro-rata allocation (§5.3). **Never touches the bonding curve** — this insulates curve pricing from mass liquidations (see excluded alternatives App B).
+
+**Composition — stablecoins, not LSTs**
+The Stability Pool holds the protocol's **native stablecoins**, not raw LSTs, so it earns **no organic staking yield**. The pool's own capital stock grows from two sources only:
+1. **Liquidation proceeds** — the pool burns its stablecoins to wipe bad vaults and acquires the seized pINF at an 8% discount, growing its net asset value below the DEX market price.
+2. **SYR top-ups** — revenue funneled in by the pro-rata allocation whenever the pool sits below its target cap.
+
+**Debt-relative target cap (`C_sp`)**
+```
+C_sp = D_G × K_sp     (~25% TBD — v1 candidate)
+```
+- `D_G` = Global Protocol Debt (total vault minted stablecoin).
+- `K_sp` = **Liquidation Risk Coefficient**, derived from historical SOL drawdowns (e.g., May 2021, Nov 2022 FTX collapse): what % of the loan book crosses 90% LTV in a black-swan 40% drop.
+- Scales fluidly with total protocol debt. The debt-relative cap ensures every generation of borrowers pays a proportional amount for the security it consumes: when the protocol is small ($1M debt → $250k cap), early borrowers fill it quickly and excess yield unlocks to erode their debt; as new users join ($10M → $2.5M cap), new vaults' yield funds the expanded margin. Calibration requires historical SOL price-drawdown analysis (§D). *(TBD — max INF drawdown % for 60-min window — App A #13.)*
+
+**Liquidation mechanics**
+1. A vault's LTV breaches the fixed max ceiling (indexed to INF floor price — §2.4).
+2. Liquidation bot triggers the contract.
+3. Pool **burns its stablecoins** to wipe the bad debt.
+4. Pool **takes the seized pINF collateral** and hands it to liquidators at a **permanent 8% discount**.
+5. Bonding curve pricing stays completely insulated.
+
+**Liquidator income sources**
+Anyone holding stablecoins in the Stability Pool — outside liquidity providers, or CDP vault users who deposit their borrowed stablecoins there for extra yield instead of using them outside the system — earns income on that deposit from two sources:
+
+| # | Income source | Mechanism |
+|---|---|---|
+| 1 | **Swap-fee revenue share** | A pro-rata share of the protocol's daily bonding-curve swap-fee revenue, distributed to liquidators in proportion to their staked stablecoin positions — continuous, regardless of liquidation activity. |
+| 2 | **Liquidation margin** | Seized pINF is offered to participating liquidators at a permanent 8% discount; they realize the spread when the market stabilizes. |
+
+**Withdrawal lockup**
+- **Withdrawal lockup:** 3–7 days, to prevent capital flight mid-panic.
+
+---
+
+## 6. Borrower Overflow — the Reward Tail
+
+### 6.1 What it is — the self-paying loop (Path A)
+Borrower Overflow is the reward arm of the allocation engine — Path A of §5.3. In peacetime, once every pool is at ceiling, the true surplus of protocol revenue overflows to borrowers as the self-paying loop: revenue is directed back at the borrowers' own debt.
+
+### 6.2 When it activates — gating (→ §5.3)
+Fully governed by the deficit-weighted allocator in §5.3: Borrower Overflow is active only when `W_Total = 0` (all four pools at/above ceiling). Any deficit (`W_Total > 0`) freezes it to 0% and splits revenue across the endangered pools until they heal — see Path A/B in §5.3.
+
+### 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
+In peacetime, released capital distributes via a single combined weight per vault:
+
+```
+Vault share ∝ Debt × RHS × LW
+```
+
+**RHS (Risk Health Score)**
+```
+RHS = max(0, 1 − VaultLTV / MaxLTVCeiling)
+```
+- Low-LTV vaults → high RHS → larger per-dollar share of Borrower Overflow.
+- High-LTV vaults → low RHS → little to no overflow; debt stagnates and carries liquidation risk (breaching the 90% ceiling → Stability Pool, §5.6).
+
+**LW (Loyalty Weight)**
+A duration-locked counter of slots the vault has remained open. *(TBD — Loyalty Weight duration-clock on partial paydown — App A #3.)*
+
+| User profile | Overflow share |
+|---|---|
+| Long-time + low-LTV | Highest |
+| Newcomer + low-LTV | Moderate — safety rewarded, no loyalty dilution yet |
+| Long-time + high-LTV | Moderate — loyalty rewarded, risk penalized |
+| Newcomer + high-LTV | Lowest |
+
+Distribution is proportional to `Debt × RHS × LW`, so position size scales the absolute share without changing per-dollar treatment. Settles through the **Lazy Global Reward Index** (§7.4).
+
+### 6.4 Effects — negative net rate & time-to-repayment
+- Peacetime overflow offsets the nominal rate → a **Net Effective Rate** and implicit time-to-repayment clock per vault. On healthy, long-tenured vaults the net rate goes **negative** and principal shrinks automatically.
+- A vault breaching the max LTV ceiling (independent of SYR state) triggers Stability Pool liquidation (§5.6).
+
+---
+
+## 7. Automation Premium (+1.50%) & Crank Architecture
+
+### 7.1 Purpose & budget — funds the hourly crank
+**Status: KEPT.**
+- **Purpose:** funds the hourly background crank / compute costs ("Protocol Operating Buffer").
+- **Excess** (beyond actual crank costs) is recycled into the Protocol Treasury (and onward to pools / borrower overflow via the pro-rata allocation, §5.3).
+- Applies to the single global pool regardless of which rate mechanism is chosen (§3).
+
+### 7.2 Incentivized open crank (no Solana cron)
+Solana has no native cron jobs. Instead of running a private server, the hourly state update is an **open, permissionless, incentivized** instruction:
+1. **Trigger:** anyone (MEV bots, keepers, searchers) can call `update_protocol_state` on-chain.
+2. **Rule:** the program checks the slot timestamp — if `current_time >= last_crank_time + 1 hour`, the tx succeeds; otherwise it fails immediately to prevent spam.
+3. **Payout:** the successful caller is instantly paid a small slice of SOL from the +1.50% premium collected that hour.
+4. **Result:** MEV bots compete in micro-seconds to run the protocol's hourly updates for guaranteed, risk-free profit. The "cron" is outsourced to the free market.
+
+### 7.3 Crank runs the SYR allocation
+Each hourly Crank turn executes the SYR's full allocation cycle: reads all oracle prices, computes `R_psm`, `S_ratio`, Redemption Reserve balance, calculates the deficit weights and `W_Total`, and routes incoming revenue per Path A or B (§5.3). It also evaluates the circuit breaker and freezes/unfreezes minting accordingly.
+
+### 7.4 Lazy Global Reward Index
+Looping thousands of vaults every hour to distribute tokens would break Solana's transaction size and compute budget. Instead a lazy distribution ledger (MasterChef-style):
+- The protocol maintains a single global state variable: the **Global Reward Index (`I_G`)**.
+- When the hourly crank runs, it calculates total Borrower Overflow for the hour (zero in triage; full revenue in peacetime — §6.2) and adds it to `I_G` (weighted by combined `Debt × RHS × LW` distribution).
+- Individual vaults are untouched by the crank. Each vault stores its own `last_applied_index`.
+- When a user interacts with their vault (deposit, borrow, repay), the program calculates accrued rewards in that single slot: `pending = (I_G − vault.last_applied_index) × vault.weight`, applies the debt erosion, and updates the vault's index. The user pays the minor compute fee only when actively using the protocol.
+
+### 7.5 Unified State Account
+A single `ProtocolGlobalState` account holds total debt, the global reward index, all four pool balances, and the deficit-weight state — minimizing Rust boilerplate, account-validation logic, and compute costs. The entire hourly revenue routing executes in a single lightweight Solana transaction slot.
+
+---
+
+# Appendices
+
+## Appendix A — Open Design Items
+
+| # | Item | Status | Direction |
+|---|---|---|---|
+| 1 | **Interest rate mechanism** (§3) | OPEN | (A) Oracle-tracked market rate + 1.50% premium *(leading)*; (B) Protocol-set; (C) Hybrid. TWAR included for Option A. |
+| 2 | **PSM (Peg Stability Module)** | **RESOLVED** | Hybrid Native-LST PSM with curve insulation + pro-rata healing (§5.5). USDC, pure-RAI, and pure-LST variants excluded (App B). |
+| 3 | **Loyalty Weight duration-clock on partial paydown** | TBD | Does partial debt repayment reset, scale proportionally, or leave uninterrupted? (§6.3) |
+| 4 | **Interest rate hard floor / elastic ceiling** | TBD | Minimum nominal rate for bear-market solvency; max cap to prevent debt-growth outpacing the crank. Deferred to simulation (§D). |
+| 5 | **Pro-rata deficit-weight parameters & ceilings** | TBD | `K_red` (~20%), `K_sp` (~25%), α exponents, and the deficit formulas are v1 candidates pending simulation (§5.3). |
+| 6 | **Risk coefficients `K_red` & `K_sp`** | TBD | Require historical SOL drawdown + DEX redemption-volume + LST de-peg data collection before calibration (§5.4, §5.3, §5.6). |
+| 7 | **SOL-volatility trigger (v2)** | DEFERRED | Pre-emptive overlay on the deficit-weight model. Noted for v2 (§5.3). |
+| 8 | **Circuit breaker threshold & scope** | TBD | `W_Total > 0.80` is v1 candidate; which operations it freezes (new minting only? withdrawals?) pending simulation (§5.3). |
+| 9 | **Upper-peg PSM trigger price** | TBD | What stablecoin price (e.g., $1.01 / $1.02) opens the Direct Minting Window? (§5.5) |
+| 10 | **PSM overflow routing** | TBD | When `R_psm > 1.0`, does excess route to Redemption Reserve, Borrower Overflow, or split? (§5.5) |
+| 11 | **Direct Minting Window freeze on unhealed buffer** | TBD | Should the window freeze when `R_psm < 1.0`? (§5.5) |
+| 12 | **SYR vault-lock during Emergency Solvency** | TBD | Should the SYR block borrowers from closing vaults while `R_psm < 1.0`? (§5.3) |
+| 13 | **Max INF drawdown % for 60-min window** | TBD | Max SOL/LST drawdown the protocol must withstand in 60 minutes — drives `K_sp` calibration (§5.6, §D). |
+| 14 | **Redemption Reserve peacetime baseline** | TBD | Baseline % allocation to Redemption Reserve during peacetime to ensure a healthy floor for lower-peg defense (§5.4). |
+| 15 | **Deficit-weight scaling curve calibration** | TBD | Whether α = 2 for the Stability Pool (and α = 1 for others) is the right exponent set, or whether curves need different shapes — resolved via simulation (§5.3, §D). |
+
+## Appendix B — Excluded Alternative Architectures
+
+Alternative approaches evaluated and ruled out — listed to prevent regression:
+
+| Mechanic | Status | Reason |
+|---|---|---|
+| **Bonding-curve-handled liquidations** | PERMANENTLY EXCLUDED | Liquidations route to the Stability Pool, never the curve. Dumping seized pINF into the curve under mass liquidation would crush curve pricing faster than real INF falls, creating uncovered bad debt and collapsing the peg. |
+| **Pure Polaris (global-rate-only, no Stability Pool)** | RULED OUT | Bonding curve cannot survive a mass liquidation storm alone. |
+| **Pure algorithmic (Terra/UST-style)** | RULED OUT | Uncollateralized dual-token mint/burn; death spiral under panic. |
+| **Rate-scaled / dynamic LTV** (low rate = 75%, high rate = 90%) | DROPPED | Rates do not drive LTV; LTV governs only liquidation triggering. |
+| **"Undercut Kamino's headline rate by 0.5%" framing** | REJECTED | Sovereignty thesis — nominal rate irrelevant (recycles to SYR); net value is what matters. |
+| **Hard Asset PSM (USDC-backed)** | REJECTED | Breaks "sovereign minting engine" identity — centralized fiat liability with freeze-key risk. |
+| **Pure dynamic yield-shifting (RAI-style)** | REJECTED | $5M imbalance takes ~2.5 years to heal via ~$5.5k/day yield; too slow for Solana. (RAI itself: ~$1M cap, dead.) |
+| **Pure Native-LST PSM (no hybrid cushion)** | REJECTED | 1:1 with zero buffer — 20% INF crash = immediate balance-sheet hole with no healing. (MakerDAO pivoted to USDC for this reason.) |
+| **Sequential (priority-list) crisis routing** | REJECTED | Under 3-front black swan, 100% to one pool ignores the other fires. Replaced by pro-rata (§5.3). |
+
+## Appendix C — Security Risk Register
+
+Identified attack vectors and structural risks to resolve before/with simulation (§D). None block v1; all must be stress-tested.
+
+### C.1 Oracle latency / crash exploits
+- **Risk:** During Solana network congestion, Pyth oracle updates can lag minutes. If SOL is crashing but the feed lags, bots mint stablecoin against overvalued collateral and exit before the oracle updates — leaving unbacked bad debt.
+- **Mitigation in v1:** TWAR (§3) neutralizes rate-feed manipulation. Staleness checks / max-deviation circuit breakers on price feeds still needed for LTV/liquidation logic and for `R_psm` / deficit-weight calculations.
+
+### C.2 Rogue validator / LST-hack bleed-through
+- **Risk:** If one LST in the Sanctum INF basket is hacked or admin keys compromised, that token drops to zero, bleeding into CDP collateral valuation.
+- **Action:** Verify Sanctum INF's individual-token-default handling. Confirm a single LST failure cannot cascade into vault liquidations.
+
+### C.3 Economic front-running of the hourly crank
+- **Risk:** Because the crank is open, bots see the tx in mempool before execution. If the next crank triggers triage, a bot can front-run by paying down debt / exiting a millisecond before the lock — leaving slower retail users to absorb the sudden reward loss.
+- **Mitigation:** TBD — candidate approaches include commit-reveal, crank randomness, or throttled state transitions.
+
+### C.4 Treasury liquidity crunch
+- **Risk:** Protocol assumes liability for Redemption Reserve and PSM Reserve payouts. If mass redemptions / PSM-heal demands hit faster than staking yield + swap fees replenish, the treasury may lack cold liquidity to honor obligations.
+- **Action:** Simulate cash-flow latency — incoming yield/fees vs. sudden redemption + PSM-heal drain (§D, Vector 2).
+
+### C.5 pINF curve de-peg under existential crisis
+- **Risk:** In an existential crisis the bonding curve could swing wildly, discounting pINF sharply.
+- **Mitigation in v1:** The INF-floor LTV indexing rule (§3.4) insulates liquidation logic from curve noise. Extreme scenarios still need stress-testing.
+
+### C.6 Stablecoin swap dependency (centralized stablecoin freeze-key risk)
+- **Risk:** Holding the peg requires deep native-stablecoin ↔ USDC/USDT liquidity. USDC/USDT are centrally managed with freeze keys — a regulatory freeze on the pool's USDC would break the pair and the peg.
+- **Cross-ref:** PSM design avoids holding USDC inside the protocol (§5.5, App B); external DEX liquidity still depends on it.
+
+### C.7 The 3-front "DeFi Doom Loop"
+- **Risk:** A black-swan SOL crash bombs all three defensive fronts simultaneously: (1) PSM Reserve asset value drops (`R_psm` crashes); (2) vaults breach 90% LTV and the Stability Pool drains; (3) panic selling drives peg below $1.00 and the Redemption Reserve depletes.
+- **Mitigation in v1:** Pro-rata proportional shifting (§5.3). SYR computes deficits for all three pools simultaneously and splits revenue across every endangered pool, weighted by severity. The Stability Pool's exponential (α = 2) scaling ensures liquidation defense naturally dominates during catastrophic stress without ignoring the others.
+
+### C.8 PSM undercollateralization on market crash
+- **Risk:** Stablecoins minted through the upper-peg Direct Minting Window are backed 1:1 with zero buffer. A 20% INF crash leaves the PSM Reserve undercollateralized — unhealed, this collapses the floor peg on redemption.
+- **Mitigation in v1:** The hybrid yield cushion. The 50% fee share accumulates a PSM Reserve buffer during good times; the `R_psm < 1.0` trigger routes Treasury revenue to heal the shortfall (§5.5). Critically, healing draws from the Treasury's general distribution (reaches borrowers only in peacetime), so the borrower-reward pool is not directly polluted by arbitrageur activity.
+
+## Appendix D — Modeling & Simulation Framework
+
+> Modeling precedes development. On Solana, changing program architecture after writing Rust/Anchor is painful and expensive. Find flaws on a whiteboard / in a Python script before a multi-million-dollar audit.
+
+### Simulation engine — four sequential states
+Track four core states across hourly blocks over a 30-day crash simulation:
+```
+[ INPUT PARAMETERS ]               [ SIMULATION ENGINE ]
+ • SOL / INF price                  📉 State 1: Market Drawdown     (e.g., 40% SOL drop in 3h)
+ • Total minted stablecoins         🔄 State 2: SYR Pro-Rata Split   (routes revenue to PSM/Redemption/Stability)
+ • Pool safety coefficients         🛡️ State 3: Peg Defense          (drains Redemption/PSM Reserves)
+ • K_red, K_sp, α exponents         💰 State 4: Borrower Overflow    (debt erosion via LW+RHS, peacetime only)
+```
+
+### Reference simulator (standalone files)
+The reference implementation lives in standalone files alongside this doc — **`simulator.py`** (deficit formulas mirror §5.3 exactly, grid-search orchestrator via `itertools.product`, SQLite/CSV output, three run modes: `demo` / `single` / `grid`), **`config.json`** (parameter matrix), **`README.md`** (run guide, output schema, bug-pattern SQL queries). The model and the doc evolve independently; `demo` mode reproduces the doc's worked 3-hour crash example, `grid` writes results to `simulation_results.sqlite3` (per-step `steps` table + per-run `run_summaries` table) and `simulation_results.csv`.
+
+*Note on v1 candidates:* the parameter matrix below lists the untested numeric v1 values. They are not "resolved" parameters — the whole point of the grid search is to find where they break.
+
+### Parameter matrix — what to test & why
+
+| Parameter | Range to test | DeFi logic / why |
+|---|---|---|
+| **Time step interval** (`time_step_minutes`) | [1, 10, 30, 60, 120] | 1/10 min: high-frequency liquidation cascades and oracle race-conditions. 30/60 min: matches standard oracle heartbeats and the protocol's Crank frequency — the sweet spot, simulating user behavior continuously with one SYR allocation per step. 120 min: tests if a delayed Crank fails to capture revenue fast enough to save a draining pool. |
+| **Staking yield** (`staking_apy`) | [0.04, 0.065, 0.09] | Yield engines dry up during bear markets or intense unstaking. Test if the router can still heal deficits if base LST yield drops to its historical floor of 4%. |
+| **Organic protocol volume modifier** (`volume_multiplier`) | [0.2, 1.0, 3.0, 8.0] | HFT volume spikes during crashes (massive swap fees). Panics can also freeze liquidity (0.2x). The protocol must survive both high-yield chaos and low-yield silence. |
+| **Arbitrageur slippage / behavior cutoff** (`arb_threshold`) | [0.003, 0.005, 0.015, 0.03] | Arbitrageurs won't defend the peg if gas + slippage cost more than profit. 0.03 simulates a fragmented, high-slippage market where arbitrageurs refuse to step in until the stablecoin falls to $0.97. |
+| **Liquidation execution latency** (`liquidation_delay_steps`) | [0, 1, 3, 6] | During extreme liquidations, Solana can experience deep RPC congestion. A delay of 3–6 steps simulates liquidation bots blocked for minutes/hours, allowing undercollateralized vaults to sit un-liquidated while prices slide. |
+| **Stability Pool target cap** (`k_sp`) | [0.15, 0.20, 0.25, 0.35] | Sweet spot where protocol stays fully secure without over-allocating capital and stripping long-term borrowers of debt-erosion rewards. |
+| **Redemption Reserve target cap** (`k_red`) | [0.10, 0.15, 0.20, 0.30] | Sufficient lower-peg defense vs. borrower reward preservation. |
+
+### Three bug patterns to spot in the results database
+Once the database is populated with thousands of rows, look for these classic failure modes via basic SQL filtering:
+
+1. **The "Too-Slow-to-Heal" Loop** — `system_insolvent = False` but `W_Total > 0` for > 48 consecutive hours. Hard-coded caps too low to generate enough defensive traction; borrower rewards frozen too long, destroying retention.
+2. **The "Front-Running" Leak** — Redemption Reserve empties *before* the Stability Pool's first liquidation. Linear vs. exponential scaling mis-weighted; over-defends internal liquidations while the open-market floor peg collapses.
+3. **The "LTV Trap"** — system breaks despite a slow asset-price drop. Slow time-step + high liquidation latency lets bad debt compound quietly without triggering dynamic allocations.
+
+### Four modeling vectors
+
+| Vector | Question to answer |
+|---|---|
+| **1. Liquidity capture velocity** | If a baseline split yields ~8% Stability Pool APR, how much capital stays? If an emergency pro-rata tilt spikes APR to ~45%, how many slots before external capital arrives? |
+| **2. Core drawdown threshold** | Worst case: 50% SOL flash crash in 2 hours. Calculate debt volume entering >90% LTV liquidation zone, Stability Pool burn rate, whether panic-exit fees (~0.3%) replenish SYR revenue faster than redemptions + PSM drain it. |
+| **3. Borrowing disincentive floor** | At what net effective rate do borrowers start leaving? If nominal is 6% and triage drops overflow to 0%, net shifts from −4% to +6%. Model the self-de-risking rate. |
+| **4. Pool drain / heal dynamics** | Track all four pool balances across the full crash-and-recovery cycle. Validate that pro-rata deficit weights and circuit breaker behave correctly under sustained multi-front stress. |
+
+### Historical data prerequisites
+Before calibrating `K_red`, `K_sp`, and the α exponents, collect:
+- **SOL price volatility vectors** — 1-min and 1-hour price data during major liquidation events (May 2021, Nov 2022 FTX, Aug 2024). Maximum velocity of price drops → liquidation-bot execution requirements.
+- **DEX liquidity depth / slippage** — Jupiter routing logs for $1M / $5M / $10M stablecoin swaps → Redemption Reserve sizing against whale exits.
+- **LST de-peg history** — Sanctum INF component LSTs' historical SOL-discount deviations during mass panic → Stability Pool sizing to absorb liquidations even if pINF discounts.
+- **Stablecoin bank-run redemption volumes** — historical peak panic redemption % of circulating supply across major de-peg events → calibrate `K_red`.
+
+(Monte Carlo extension: wrap the hourly loops in a function feeding random % moves from a standard distribution to measure auto-recovery time from catastrophe.)

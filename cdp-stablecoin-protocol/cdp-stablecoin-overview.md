@@ -1,0 +1,92 @@
+# CDP Stablecoin — Protocol Overview
+
+*A one-page reference. Full design in `cdp-stablecoin-spec-v2.md`. Terminology in `cdp-stablecoin-glossary.md`.*
+
+**What it is**
+A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors), so after the +1.50% Automation Premium covers operating costs, the remaining interest recycles to borrowers during peacetime via the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain. Loans are **self-paying**: the net effective rate goes negative and principal shrinks automatically.
+
+**Collateral flow (3 layers)**
+```
+Raw INF → [Bonding Curve] → pINF → [CDP Vault] → Stablecoin ($1.00)
+```
+- **INF** — unified Solana LST basket (Sanctum). Productive, earns staking yield, no single-validator risk.
+- **pINF** — protocol-monopoly bonding-curve wrapper. Entry/exit fees (~0.3%) are the primary revenue. Curve price floats (curve premium on entry, curve discount on exit), creating arbitrage HFT bots trade through — every bot swap pays the protocol.
+- **Stablecoin** — minted by locking pINF. Burn it to close the loan and unwrap back to INF.
+- LTV is indexed to the INF floor price, never the floating pINF curve price — prevents artificial liquidation cascades.
+
+**The four pools**
+
+| Pool | Role |
+|---|---|
+| **PSM Reserve** | Upper-peg (> $1.00) defense — backs arbitrage-minted stablecoins (see PSM below) |
+| **Redemption Reserve** | Lower-peg (< $1.00) Tier 1 defense — pays redemptions; borrower collateral untouched |
+| **Stability Pool** | Tier 2 liquidation backstop — clears bad vault debt |
+| **Borrower Overflow** | The self-paying reward loop — erodes borrower debt (`Debt × RHS × LW`) |
+
+---
+
+## Revenue & Allocation
+
+All protocol revenue is captured into a **Protocol Treasury**, then the SYR — logic only — reads it and splits it each hourly Crank.
+
+```
+                      PROTOCOL REVENUE SOURCES
+   INF staking    pINF curve       recycled     50% PSM     Automation
+   yield          swap fees        vault        entry fees  premium excess
+       \            |   interest    |               |        /
+        \__         /        ___   /                |       /
+           ▼       ▼        ▼     ▼                ▼      ▼
+       ┌────────────────────────────────────────────────────────────┐
+       │                    PROTOCOL TREASURY                        │
+       │              (physically holds all earnings)               │
+       └────────────────────────────────────────────────────────────┘
+                                          │  read each hourly Crank
+                                          ▼
+                         ┌──────────────────────────┐
+                         │   SYR — allocation LOGIC  │  (holds no capital)
+                         └─────┬──────┬───────┬──────┘
+                               │      │       │
+                        ┌──────┴─┐ ┌──┴───┐ ┌─┴──────┐
+                        │  PSM   │ │STABIL│ │REDEMPT │   Triage (W_Total > 0):
+                        │ RESERVE│ │POOL  │ │RESERVE │     pro-rata split = D_x / W_Total
+                        └────────┘ └──────┘ └────────┘
+                             all deficits = 0  (W_Total = 0): 100% surplus
+                                                        ▼
+                                                 ┌─────────────┐
+                                                 │ BORROWER    │  debt erosion ∝ Debt × RHS × LW
+                                                 │ OVERFLOW    │  (peacetime only)
+                                                 └─────────────┘
+```
+
+### Table 1 — Revenue sources (into the Protocol Treasury)
+
+| # | Source | What it is | Notes |
+|---|---|---|---|
+| 1 | **INF staking yield** | Continuous Solana staking yield earned by INF collateral | Bear-market floor revenue |
+| 2 | **pINF curve swap fees** | ~0.3% bonding-curve entry/exit fees on every INF↔pINF conversion | Primary revenue; spikes in panic exits |
+| 3 | **Recycled vault interest** | Interest charged to CDP vaults, recaptured natively | Net of the +1.50% Automation Premium |
+| 4 | **50% of PSM entry fees** | Half of upper-peg Direct Minting Window fee + yield on arbitrage-created pINF | Other 50% → PSM Reserve buffer |
+| 5 | **Automation Premium excess** | +1.50% beyond actual crank/operating costs | Operating buffer is ring-fenced; only excess recycles in |
+
+### Table 2 — Allocation (decision logic → destination)
+
+| Condition (`W_Total`) | Revenue split | α exponent | Destination |
+|---|---|---|---|
+| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × RHS × LW`) |
+| **Path B** — `W_Total > 0` (any pool below ceiling) | Pro-rata `D_x / W_Total` | `D_psm` α=1 · `D_sp` α=2 · `D_red` α=1 | PSM Reserve · Stability Pool · Redemption Reserve · **Borrower Overflow = 0** |
+
+Deficit weights: `D_psm = max(0, 1−R_psm)`, `D_sp = max(0, (K_sp−S_ratio)/K_sp)²`, `D_red = max(0, (C_red−RedemptionReserve)/C_red)`; `W_Total = D_psm + D_sp + D_red`. Full formulas in spec §5.3.
+
+Fully autonomous — no governance. *(Circuit-breaker threshold `W_Total > 0.80` and corridor `$0.995–$1.005` are v1 candidates pending simulation.)* SOL-volatility trigger deferred to v2.
+
+---
+
+## Peg Defense (both sides)
+
+- **Upper peg (> $1.00) — PSM (hybrid):** if the stablecoin spikes above the corridor ceiling (~$1.005), arbitrageurs deposit raw INF → protocol routes it through the bonding curve (captures 0.3% fee) → wraps to pINF → mints stablecoins at 100% LTV against that *new* pINF → arbitrageur sells, snapping the peg. The INF is new capital (doesn't touch existing vaults). Fee revenue splits 50/50: 50% to the PSM Reserve buffer, 50% to the Treasury. If a crash later undercollateralizes the PSM Reserve (`R_psm < 1.0`), the SYR routes revenue to heal it.
+- **Lower peg (< $1.00) — Redemption (Tier 1):** peg slips → arbitrageur buys cheap stablecoin, redeems via protocol → Redemption Reserve pays out → global supply contracts → peg snaps back. Borrower collateral untouched.
+- **Liquidation (Tier 2 — Stability Pool):** a vault breaches the 90% LTV ceiling → pool burns stablecoins to wipe bad debt → seizes pINF, sells to liquidators at 8% discount. Bonding curve stays insulated (never absorbs liquidations).
+
+## Crank (no Solana cron)
+
+Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +1.50% premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.
