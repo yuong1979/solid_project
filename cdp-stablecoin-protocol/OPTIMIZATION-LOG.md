@@ -29,6 +29,7 @@ each session (alongside the framework diagram in `cdp-stablecoin-overview.md` an
 | 3 | framework | 2026-08-23 | Revenue model | 1 term: `vault_debt × apy ÷ 8760 × volume_multiplier` | — | swap-fee + recycled-interest omitted; swap-fee income confuted into a yield scalar | **Reject (fix)** | Phase 6 rewrite → R1+R2+R3; see locked decisions in TODO.md. |
 | 4 | scenario | 2026-08-23 | drop 0.35 / redemption $180k | single mid | softer crisis | α_sp start to spread (`max_w_tot` 1.48→0.99); no insolvency anywhere, triage 72h always | **Partial** | Discriminates on `max_w_total` but still too gentle to exercise heal/insolvency patterns. |
 | 5 | framework (Phase 6) | 2026-08-23 | Revenue → R1+R2+R3 + spread/market/volume | spread [0.5–2.5%], volume [$0.5M–$30M], 3 behaviors | re-fix revenue model | spike→final_w 0.97 · flat→1.09 · freeze→1.13; spread moves net_eff 4.5–6.5% | **Accept** | Judge under `freeze` (most conservative) |
+| 6 | grid (freeze) | 2026-08-26 | Full 460,800-run sweep under `freeze` | all params × 5 spread × 6 α | pick spread + revisit α | 0 insolvent everywhere; `alpha_sp` 0.5→max_w 1.40, 3.0→0.92 (strong); `volume_base` almost no effect (1.189→1.184); `hours_in_triage` pinned 72; spread→net_eff 4.5–6.5% but max_w flat | **TBD (analyze)** | Discriminators: alpha_sp (defense), net_eff/ltv via spread (cost). volume_base null-effect + never-heals need investigation |
 
 
 ## Reference

@@ -1,60 +1,48 @@
-# Context Dump: CDP Stablecoin — Phases 0–2 done (α=2 fix + Check G guard), starting Phase 3 alpha sweep
+# Context Dump: CDP Stablecoin — Phase 6 done; 460.8k-run freeze grid complete; discussing workflow
 
-**Date:** 2026-08-23
+**Date:** 2026-08-26
 **Working Directory:** /workspace
-**Session Type:** Design review / doc refactor + simulation infrastructure
+**Session Type:** Optimization-sweep data analysis + workflow/process discussion (user wants to improve the iteration workflow next)
 
 ---
 
 ## Goal
 
-Clean up and finalize `cdp-stablecoin-protocol/cdp-stablecoin-spec-v2.md` — a Liquity-V2-style CDP stablecoin design on Solana. Ongoing multi-session effort; the rolling checklist in `TODO.md` (root) is the source of truth for what's next.
+Continue the CDP Stablecoin parameter/formula optimization on the Sovereign Yield Router (SYR). Multi-session effort; **`TODO.md` (root) + `cdp-stablecoin-protocol/OPTIMIZATION-LOG.md` are the state files**; `cdp-stablecoin-overview.md` holds the fixed framework diagram (the invariant model).
 
-## Current State
+## Current State (HEAD = f37a1e8, pushed)
 
-**Formula walkthrough COMPLETE** — all ceiling/deficit formulas + W_Total + the exponent (α) lesson taught to the user (they're weak on math notation). W_Total anchoring drill completed: W_Total = D_psm + D_sp + D_red = the pro-rata denominator; =0 → Path A peacetime, >0 → Path B triage, >0.80 → circuit breaker.
+Phases 0–2 done (α=2 prose fix, Check G formula guard). **Phase 5 done** (workflow state machine: deleted nested dup folder, folded framework diagram into overview, created OPTIMIZATION-LOG.md, session ritual in AGENTS.md). **Phase 6 done** (revenue model rework + full grid run):
+- Revenue now **R1 + R2 + R3**: staking yield + swap fees (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
+- The `+1.5% Automation Premium` was **re-framed as the swept crisis-buffer `spread`** (this was a genuine user-driven correction: it's a buffer to top up R1+R2 during fast pool drains; idle buffer overflows to borrowers).
+- Per-run outputs now include `spread`, `volume_base`, `volume_behavior`, `market_rate`, `borrow_rate`, `revenue_staking/swap/interest`, `net_effective_rate`, `ltv_drift_proxy`.
 
-**α=2 bug FIXED (Phase 1 done):** §5.3 rationale, worked-example narration, and App C.7 all reworded — squaring *soft-throttles* the Stability Pool (x² ≤ x for 0–1, deficit 0.4→0.16, revenue tilts to Redemption $5,556 vs SP $4,444) instead of "dominating." α=2 kept; the sweep decides whether SP should be throttled or prioritized.
+## The grid that just ran (the data awaiting analysis)
 
-**Check G added to sync_check.py (Phase 2 done):** machine guard that shape-parses spec §5.3 ↔ simulator.py deficit formulas via a symbol map into canonical shapes (`max(0,1-R)^LIN`, `max(0,(K-S)/K)^SP`, `max(0,(C-RR)/C)^LIN`). Enforces the α-family separation (PSM + Redemption → linear family; SP → SP family). `--selftest` flag proves it fires on deliberate mismatches. Gate: 0 errors (5 pre-existing warnings).
+User ran the **full grid under `freeze`**: **460,800 runs**, `simulation_results.sqlite3` (12 GB) + `.csv`. These files are **gitignored** — they live only on the host/disk, NOT committable. Working tree is clean post-commit.
 
-## Files involved
+### Results summary (freeze regime, all else averaged)
+- **0 insolvent across ALL 460,800 runs** — survival is not the discriminator under freeze.
+- **`volume_base` has almost NO effect on `max_w_total`** (1.189 → 1.184 across $0.5M–$30M). Suspicious — a swept knob that barely moves the needle.
+- **`hours_in_triage` = 72 for every run** (fixed; never heals within horizon). So `hours_in_triage` is useless as currently modeled.
+- **`spread` → `net_effective_rate`** moves 4.5% → 6.5% as spread goes 0.5%→2.5% (borrower cost rises), while `max_w_total` stays ~1.187 flat. So spread raises borrower cost but does NOT reduce max_w in this grid.
+- **`alpha_sp` → `max_w_total`** is the cleanest signal: α=0.5 → 1.396, α=3.0 → 0.922. Lower α → higher stress, higher α → lower max_w. (This is the soft-throttle effect: higher exponent shrinks SP deficit → lower W.)
 
-- `/workspace/cdp-stablecoin-protocol/cdp-stablecoin-spec-v2.md` — canonical design (§5.3 = decisions engine / deficits); mirrors = overview, glossary, README, simulator.py, config.json
-- `/workspace/cdp-stablecoin-protocol/sync_check.py` — consistency gate (now A–G), Check G = formula-shape parity
-- `/workspace/TODO.md` — rolling 4-phase checklist (Phases 0–2 done)
-- `simulator.py` / `config.json` — simulation + grid config; alphas currently hard-coded as constants
-- `.claude/context-dump-latest.md` — this file
+So the discriminating dimensions so far: **`alpha_sp` (strong)** and **`net_effective_rate`/`ltv_drift_proxy` via spread (borrower cost)**. `max_w_total` not driven by volume_base or spread. `hours_in_triage` and insolvency don't discriminate under freeze.
 
-## Decisions made (this session)
+## Key open question for next session (data-driven)
 
-- **Phase 0 done:** error scan found only the α=2 bug (no other math/prose inconsistencies). Error-scan box checked.
-- **Phase 1 done:** α=2 prose fixed in spec + App C.7; sync gate kept green (0 errors).
-- **Phase 2 done:** Check G added to sync_check.py + `--selftest`; gate green, selftest PASS.
-- **Phase 3 scoping agreed with user:**
-  - Sweep **only `alpha_sp`** (the contested one) — keep `alpha_psm`/`alpha_red` fixed at 1. User noted the three pools don't all fire together; the real question is just what α_sp should be.
-  - **Skip guard overrides** (per-pool revenue cap / hard min share / time-escalation) entirely — speculative, answer nothing about the core question ("we don't even know the exponent is the right shape — could be a floor rule, not an exponent" — user). Pushed to later if ever needed.
-  - `alpha_sp` swept as an override exactly like `k_sp`/`k_red` already work.
-  - Smoke test with `--limit 50`, then full grid.
-- **User directed: commit Phases 0–2 work FIRST** (this exact push).
+- Why doesn't `volume_base` (R2 fee revenue) move `max_w_total`? R2 fee revenue should help heal pools. Investigate whether R2's revenue is too small vs pool deficit, or whether swap fees are being routed away.
+- `hours_in_triage` pinned at 72 (never heals) — is the horizon/2-drop too small, or is revenue still too thin vs deficits even after R1–R3? The `final_w_total` varies (0.61–1.06) so pools DO recover partially; but never to 0 within 72 steps.
+- Pick the winning `spread` (likely ~0.5–1.0% to minimize borrower cost given it doesn't help defense here) and confirm/revisit `alpha_sp` (data favors higher α for lower max_w, but must weigh borrower/SP effects).
 
-## Committing
+## Files & commands
+- State: `cdp-stablecoin-protocol/OPTIMIZATION-LOG.md` (run log + current-recommended sheet) · `cdp-stablecoin-overview.md` (fixed diagram) · `TODO.md` (next boxes — Phase 6's final "smoke→full grid→decide spread/α" is the active box).
+- Gate: `python3 cdp-stablecoin-protocol/sync_check.py` (A–G, incl. `--selftest`) — 0 errors.
+- Long-running grid: NOT /tmp script (host≠docker /tmp). Give one-liner with host path + plain `python3` (`.venv` is Docker-only). Dev venv: `cdp-stablecoin-protocol/.venv/bin/python3` for in-sandbox runs.
+- Default `volume_behavior` in config = `freeze` — **judge results under freeze** (most conservative).
 
-On this branch (`master`), pending commit contains: `.claude/context-dump-latest.md`, `TODO.md`, `cdp-stablecoin-spec-v2.md` (α=2 fix), `sync_check.py` (Check G). User explicitly requested the commit before Phase 3 work.
-
-## Next steps (for the new session)
-
-1. **PHASE 3 — alpha_sp sweep (in progress after this commit):**
-   - Move `alpha_sp` from `config.json` `protocol_constants` into `parameters` as a swept list (e.g. `[0.5, 0.7, 1.0, 1.5, 2.0, 3.0]`).
-   - Wire through `simulator.py`: `__init__`/`run_scenario` accept `alpha_sp` override like `k_sp`/`k_red`; include in run labels + summary rows.
-   - Keep `alpha_psm`/`alpha_red` fixed at 1 (both still map to `alpha_linear`).
-   - Smoke test `--limit 50`, then full grid.
-   - Decide exponent from insolvency rate, `hours_in_triage`, and the three App-D bug patterns.
-   - **Check G constraint:** spec still says α_sp=2. After the sweep picks a winner, update spec §5.3/App C.7 + re-run gate so doc and code stay in lockstep.
-2. Phase 4 (doc cleanup + readability pass) comes after data lands.
-
-## Key context
-
-- **User walkthrough method that clicks:** plain-English word-reading + one-line rule + concrete pretend-numbers example. Symbols/abbreviations are the blind spot — decode eagerly (R=Ratio, C=Ceiling, K=Coefficient, S=Supply).
-- User is skeptical of speculative features: pushed back on guard overrides and on sweeping all three alphas at once. Prefer minimal, targeted changes.
-- Environment: run `python3` not `python`. `sync_check` gate: `cdp-stablecoin-protocol/sync_check.py`.
+## Next steps (next session)
+1. Read this dump + TODO.md + OPTIMIZATION-LOG.md (ritual): state *model intact / last decision / where we are*.
+2. Analyze the 460.8k freeze results (spread vs net_effective_rate vs max_w; alpha_sp vs max_w; volume_base null-effect). Decide spread + α story.
+3. The user ALSO wants to discuss improving the **iteration workflow** (separate topic, to be raised after the commit/dump).
