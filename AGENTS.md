@@ -38,11 +38,21 @@ Design simulation for a CDP stablecoin protocol on Solana with Sovereign Yield R
 | `cdp-stablecoin-spec-v2.md` | Full canonical design: body (§1–7) + appendices (A–D). §5.3 has the deficit-weight allocation engine. Appendix D has the simulation framework. |
 | `cdp-stablecoin-overview.md` | One-page protocol overview |
 | `cdp-stablecoin-glossary.md` | Term definitions + Symbol table |
-| `sync_check.py` | Linked-doc consistency verifier (6 checks A–F) |
+| `sync_check.py` | Linked-doc consistency verifier (7 checks A–G) |
+| `OPTIMIZATION-LOG.md` | Tuning state file — run log + current-recommended parameters. **Read on session start.** |
+| `cdp-stablecoin-overview.md` | Protocol overview incl. the fixed framework diagram (R1–R3 → Treasury → SYR → pools → drains). **Read on session start.** |
 | `SYNC.md` | Change-bucket dependency map |
 | `config.json` | Parameter matrix read by simulator |
 | `simulator.py` | Core simulator class + 3 run modes (demo/single/grid) |
 | `README.md` | Full run guide, output schema, bug-pattern SQL queries |
+
+### Session ritual (MANDATORY at CDP session start)
+Before any CDP tuning or doc work, read **all three** in order:
+1. `cdp-stablecoin-protocol/OPTIMIZATION-LOG.md` — where the tuning stands, last decisions, current-recommended parameters.
+2. `cdp-stablecoin-protocol/cdp-stablecoin-overview.md` — the **fixed framework diagram** (R1–R3 revenue → Treasury → SYR → 4 pools → crisis drains). This is the invariant model.
+3. `TODO.md` (root) — next unchecked box.
+
+Then state: *model intact / last decision / where we are.* Any experiment that seems to demand a change to the R1–R3 / pools / drains structure is a **framework finding** — log it in OPTIMIZATION-LOG.md and confirm with the user before changing the model, rather than treating it as a tuning knob.
 
 ### Linked-document sync rule (MANDATORY)
 - **Canonical design:** `cdp-stablecoin-spec-v2.md`
@@ -69,5 +79,18 @@ The ripple map lives in `cdp-stablecoin-protocol/SYNC.md` — read it before mak
 - Three deficit formulas: spec §5.3 (must stay faithful between doc and simulator)
 
 ### Commands
-- Simulator: `python3 cdp-stablecoin-protocol/simulator.py demo|single|grid`
-- Doc verification: `python3 cdp-stablecoin-protocol/sync_check.py`
+- Simulator: `cdp-stablecoin-protocol/.venv/bin/python3 cdp-stablecoin-protocol/simulator.py demo|single|grid`
+- Doc verification: `cdp-stablecoin-protocol/.venv/bin/python3 cdp-stablecoin-protocol/sync_check.py`
+- **Project venv:** `cdp-stablecoin-protocol/.venv/` is the project virtual env (Python 3.11). Use it for CDP Python commands **inside the Docker sandbox**. The `.venv` is NOT synced to the host — on the host use plain `python3` (deps are stdlib + optional pandas, so it works either way).
+
+### Long-running commands
+`grid` runs can take several minutes and may time out if executed here. DO NOT write `/tmp/claude-ops.sh` for this project — the Docker sandbox `/tmp` and host `/tmp` are different filesystems, so the user never actually runs your script (stale results, no progress).
+Instead, give the user a **one-liner** to paste into their host terminal (host paths, plain `python3` — the `.venv` is Docker-only):
+
+    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 simulator.py grid
+    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 simulator.py grid --limit 200
+    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 sync_check.py
+
+Then read the output files (`simulation_results.csv`, `simulation_results.sqlite3`) with the Read/Grep tools once the user reports back.
+
+The grid search streams to SQLite as it runs (no in-memory buffering), so a full run survives OOM/interrupt and leaves the completed rows in the DB — recoverable even if killed mid-run.

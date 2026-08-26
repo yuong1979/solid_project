@@ -43,27 +43,34 @@ All commands use the venv's interpreter (`.venv/bin/python3`). Three modes:
 
 # 3. grid — full parametric grid search over every parameter combination in config.json.
 #    Writes simulation_results.sqlite3 (per-step + per-run tables) and simulation_results.csv (run summaries).
-.venv/bin/python3 simulator.py grid
+cd <project> && python3 simulator.py grid
 
 #    grid smoke test (cap at N permutations):
-.venv/bin/python3 simulator.py grid --limit 20
+cd <project> && python3 simulator.py grid --limit 20
 ```
+
+(Inside the Docker sandbox use `.venv/bin/python3`; on the host the `.venv` is not
+synced, so use plain `python3` — deps are stdlib + optional pandas.)
 
 ## What the grid search does
 
-For every combination in `config.json` → `parameters` (a 7-dimensional grid:
-time_step_minutes, staking_apy, volume_multiplier, arb_threshold,
-liquidation_delay_steps, k_sp, k_red), `simulator.py`:
+For every combination in `config.json` → `parameters` (an 9-dimensional grid:
+time_step_minutes, staking_apy, volume_base, spread, arb_threshold,
+liquidation_delay_steps, k_sp, k_red, alpha_sp), `simulator.py`:
 
-1. Builds a 72-step crash scenario: a 40% SOL drawdown spread over the first 6
-   steps, with decaying panic redemptions.
-2. Runs the SYR per step: computes the PSM/Stability/Redemption deficit weights
+1. Builds a 72-step crash scenario: a ~35% SOL drawdown spread over the first 6
+   steps, with decaying panic redemptions, a market-rate path (rises during the
+   crisis), and a volume behavior (`spike | flat | freeze`).
+2. Computes hourly revenue as **R1 + R2 + R3** — staking yield + swap fees
+   (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
+   Runs the SYR per step: computes the PSM/Stability/Redemption deficit weights
    and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers) or
    Path B (triage → pro-rata split), evaluates the circuit breaker.
-3. Records every step and a per-run summary.
+3. Records every step and a per-run summary **streaming to SQLite as it goes**,
+   so the process never buffers all rows in memory and a partial run (killed /
+   OOM) still leaves the completed rows in the DB.
 
-Each run produces up to 6144 permutations (4×3×4×4×4×4×4 row when all ranges are
-set). Use `--limit` for a quick smoke test.
+Each run is a permutation of the ranges. Use `--limit` for a quick smoke test.
 
 ## Output schema
 
@@ -127,11 +134,13 @@ PY
 
 Edit `config.json`:
 
-- `parameters` — the grid ranges (the values permutated in `grid` mode).
-- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s.
+- `parameters` — the grid ranges (the values permutated in `grid` mode; incl. `volume_base` $/day and the `spread` buffer).
+- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s (`entry_exit_fee_pct`).
 - `simulation_defaults` — starting pool balances, debt, revenue, k_sp/k_red
   defaults used by `demo`/`single`.
 - `scenario_defaults` — crash shape (total steps, crash steps, total drop %,
+  peak redemption), plus the market-rate path (`market_base_rate`,
+  `market_crisis_rise`) and `volume_behavior` (`spike | flat | freeze`).
   peak panic redemption, decay).
 
 The doc lists every range's DeFi rationale in Appendix D ("Parameter matrix —

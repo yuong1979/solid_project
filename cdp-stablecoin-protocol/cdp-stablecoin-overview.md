@@ -3,7 +3,7 @@
 *A one-page reference. Full design in `cdp-stablecoin-spec-v2.md`. Terminology in `cdp-stablecoin-glossary.md`.*
 
 **What it is**
-A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors), so after the +1.50% Automation Premium covers operating costs, the remaining interest recycles to borrowers during peacetime via the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain. Loans are **self-paying**: the net effective rate goes negative and principal shrinks automatically.
+A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors). Revenue (R1–R3: staking yield + curve swap fees + recycled vault interest) feeds the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain — which in peacetime recycles the surplus to borrowers so loans are **self-paying**: the net effective rate goes negative and principal shrinks automatically. A swept **buffer/spread** markup (the +~1.50% "Automation Premium" in §7) tops up total revenue when swap fees + staking yield alone would not cover a rapid pool-drain event; when that buffer is idle it returns to borrowers via the overflow loop.
 
 **Collateral flow (3 layers)**
 ```
@@ -33,40 +33,48 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
                       PROTOCOL REVENUE SOURCES
    INF staking    pINF curve       recycled     50% PSM     Automation
    yield          swap fees        vault        entry fees  premium excess
-       \            |   interest    |               |        /
-        \__         /        ___   /                |       /
-           ▼       ▼        ▼     ▼                ▼      ▼
+       \            |   interest    |          (deferred)  (deferred)
+        \__         /        ___   /                R4          R5
+           ▼       ▼        ▼     ▼
        ┌────────────────────────────────────────────────────────────┐
        │                    PROTOCOL TREASURY                        │
        │              (physically holds all earnings)               │
        └────────────────────────────────────────────────────────────┘
-                                          │  read each hourly Crank
-                                          ▼
-                         ┌──────────────────────────┐
-                         │   SYR — allocation LOGIC  │  (holds no capital)
-                         └─────┬──────┬───────┬──────┘
-                               │      │       │
-                        ┌──────┴─┐ ┌──┴───┐ ┌─┴──────┐
-                        │  PSM   │ │STABIL│ │REDEMPT │   Triage (W_Total > 0):
-                        │ RESERVE│ │POOL  │ │RESERVE │     pro-rata split = D_x / W_Total
-                        └────────┘ └──────┘ └────────┘
-                             all deficits = 0  (W_Total = 0): 100% surplus
-                                                        ▼
-                                                 ┌─────────────┐
-                                                 │ BORROWER    │  debt erosion ∝ Debt × RHS × LW
-                                                 │ OVERFLOW    │  (peacetime only)
-                                                 └─────────────┘
+                                           │  read each hourly Crank
+                                           ▼
+                          ┌──────────────────────────┐
+                          │   SYR — allocation LOGIC  │  (holds no capital)
+                          └─────┬──────┬───────┬──────┘
+                                │      │       │
+                         ┌──────┴─┐ ┌──┴───┐ ┌─┴──────┐
+                         │  PSM   │ │STABIL│ │REDEMPT │   Triage (W_Total > 0):
+                         │ RESERVE│ │POOL  │ │RESERVE │     pro-rata split = D_x / W_Total
+                         └────┬───┘ └──┬───┘ └───┬────┘
+                              │        │         │
+                    ▼ drain  │        ▼ drain  │      ▼ drain
+               INF de-peg    │   liquidations │    redemptions
+               (undercollateral. R_psm<1)  bad debt      (arbitrageur redeem)
+                              ▼         ▼         ▼
+                          all deficits = 0  (W_Total = 0): 100% surplus
+                                 ▼
+                          ┌─────────────┐
+                          │ BORROWER    │  debt erosion ∝ Debt × RHS × LW
+                          │ OVERFLOW    │  (peacetime only)
+                          └─────────────┘
 ```
+> **INVARIANT FRAMEWORK.** This is the fixed model — revenue sources R1–R3 feed the Treasury, the SYR routes each hourly Crank to the four pools, and the three defensive pools are drained by the crisis (PSM de-peg, liquidations, redemptions). R4/R5 are documented but not yet modeled (deferred). **This diagram and the R1–R3 revenue structure change only if the model itself changes** — not during parameter tuning. Any experiment that seems to demand a change here is a *framework finding*, to be logged (OPTIMIZATION-LOG.md) and confirmed before actor-changing the model.
+
+> The drains shown above are what "triage" refills. The three terms drawn into the three pools are: PSM Reserve (INF de-peg → undercollateralized `R_psm < 1`), Stability Pool (liquidation bad-debt burns pool), Redemption Reserve (arbitrageur redemptions). See spec §5.3/§5.4/§5.5/§5.6.
 
 ### Table 1 — Revenue sources (into the Protocol Treasury)
 
 | # | Source | What it is | Notes |
 |---|---|---|---|
-| 1 | **INF staking yield** | Continuous Solana staking yield earned by INF collateral | Bear-market floor revenue |
-| 2 | **pINF curve swap fees** | ~0.3% bonding-curve entry/exit fees on every INF↔pINF conversion | Primary revenue; spikes in panic exits |
-| 3 | **Recycled vault interest** | Interest charged to CDP vaults, recaptured natively | Net of the +1.50% Automation Premium |
-| 4 | **50% of PSM entry fees** | Half of upper-peg Direct Minting Window fee + yield on arbitrage-created pINF | Other 50% → PSM Reserve buffer |
-| 5 | **Automation Premium excess** | +1.50% beyond actual crank/operating costs | Operating buffer is ring-fenced; only excess recycles in |
+| 1 | **INF staking yield** (R1) | Continuous Solana staking yield earned by INF collateral | Bear-market floor revenue · modeled |
+| 2 | **pINF curve swap fees** (R2) | ~0.3% bonding-curve entry/exit fees on every INF↔pINF conversion | Primary revenue; total rises with panic *volume* (per-trade fee constant) · modeled |
+| 3 | **Recycled vault interest** (R3) | Interest charged to CDP vaults, recaptured natively | `debt × (market_rate + spread) ÷ 8760`, net of the sweep `spread` · modeled |
+| 4 | **50% of PSM entry fees** (R4) | Half of upper-peg Direct Minting Window fee + yield on arbitrage-created pINF | **Deferred** (documented, not modeled) |
+| 5 | **Automation Premium excess / buffer spread** | +`spread` over market; now the **swept crisis buffer** | **Folded into the `spread` sweep (R3)** — no longer a separate modeled source |
 
 ### Table 2 — Allocation (decision logic → destination)
 
@@ -89,4 +97,4 @@ Fully autonomous — no governance. *(Circuit-breaker threshold `W_Total > 0.80`
 
 ## Crank (no Solana cron)
 
-Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +1.50% premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.
+Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +`spread` buffer premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.

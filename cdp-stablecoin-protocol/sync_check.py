@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """sync_check.py — Linked-document consistency verifier for CDP Stablecoin Protocol.
 
-Checks A-G from MIGRATION-AND-SYNC-PLAN.md. Stdlib only.
+Checks A-G. Stdlib only.
 G validates spec §5.3 <-> simulator.py formula-shape parity.
 Usage: python3 sync_check.py [--selftest]
        python3 sync_check.py [--selftest]      # --selftest verifies Check G fires on mismatch

@@ -2,7 +2,7 @@
 
 Master rolling checklist for the CDP Stablecoin Protocol cleanup. Process through in sequence; check boxes off as completed. This carries across sessions — `context-dump` brings the conversation, this file carries the state. Phases are informational groupings, not gates — you may stop anywhere and resume at the next unchecked box.
 
-Last updated: 2026-08-23 (α=2 prose fix committed)
+Last updated: 2026-08-23 (locked revenue/rate/overflow model; Phase 5, 6 added)
 
 **Session hand-off:** `.claude/context-dump-latest.md` carries the latest session's conversation. Next session: read it first, then resume from the first unchecked box below.
 
@@ -64,8 +64,53 @@ Last updated: 2026-08-23 (α=2 prose fix committed)
 
 ---
 
+## Phase 5 — Workflow & documentation state (LOCKED DECISIONS 2026-08-23)
+
+Housekeeping + stand up the iteration state machine so the optimization loop survives across sessions. User-approved.
+
+- [ ] Delete the nested duplicate folder `cdp-stablecoin-protocol/cdp-stablecoin-protocol/` (untracked stale copy; top-level is canonical). Loses nothing.
+- [ ] Drop the stale `MIGRATION-AND-SYNC-PLAN.md` line from `sync_check.py` docstring (file is gone; reference is dead).
+- [ ] Fold the fixed framework diagram into `cdp-stablecoin-overview.md`: revenue inputs R1–R3 → Protocol Treasury → SYR → 4 pools (PSM Reserve / Redemption / Stability / Borrower Overflow) → drains (redemptions, liquidations, PSM de-peg); overlay W_Total / Path A-B / circuit breaker. Mark INVARIANT: "changes only if the model changes."
+- [ ] Create `OPTIMIZATION-LOG.md` state file: one table, one row per experiment (`type`: range vs formula; # / date / param-metrics / range-tried / why / result / accept-reject / notes) + pinned "current-recommended" sheet at top.
+- [ ] Bake the session ritual into `AGENTS.md`: read `OPTIMIZATION-LOG.md` + overview + `TODO.md` at CDP session start; *model intact / last decision / where are we*; then iterate.
+
+---
+
+## Phase 6 — Revenue model framework fix + retune (LOCKED DECISIONS)
+
+A **framework** correction (not a knob), then re-run the sweep.
+
+### Locked decisions
+
+**Revenue = 3 always-on sources; no panic-fee bump; no stress uplift:**
+- R1 INF staking yield — floor, `vault_debt × staking_apy ÷ 8760`.
+- R2 pINF curve swap fees — real fee term `swap_volume × 0.3%` (config `entry_exit_fee_pct 0.003`). Per-trade fee constant; total rises because trade count rises in panic. Not a scalar on yield.
+- R3 Recycled vault interest — `vault_debt × borrow_rate ÷ 8760` (net of +1.50%). Always on.
+- R4 (50% PSM entry fees), R5 (Automation Premium excess) — deferred / documented-only.
+
+**Rate model:** `market_rate` = oracle baseline that varies over the run (scenario, not a knob). `spread` = swept knob to optimize (too high → borrower cost; too low → weak buffer). Unused spread → overflows to borrowers via §6 / §7.4.
+
+**Overflow mechanics:** immediate debt-erosion via §7.4 Lazy Global Reward Index (accrued hourly to `I_G`, applied when vault next interacts). No payable, no user tx.
+
+**Metrics per run:** defense held (`insolvent`, `final_w_total`, `max_w_total`) AND borrower cost (net-rate / LTV drift, per §6.4 — must become a recorded grid output).
+
+### Work items
+- [x] Rewrite `hourly_revenue_for` → `R1 + R2(volume) + R3(market_rate + spread)`. Do NOT touch deficit shapes (Check G).
+- [x] Add `borrow_rate = market_rate + spread`; market_rate path (oscillating/crisis-rise) as scenario; `spread` as swept param.
+- [x] Add per-run outputs: net-effective-rate (`net_effective_rate`) / LTV-drift proxy (`ltv_drift_proxy`) beside defense metrics.
+- [x] Update `config.json`: `spread` in `parameters`; market-rate path + `volume_behavior` in scenario; `volume_multiplier` → real $-volume band `volume_base`.
+- [x] Post-sync docs: reframed `+1.5%` → swept crisis-buffer `spread` across overview (lines 6/75/77/100), glossary, spec §4.1 + App D, README. Gate green (0 errors).
+- [ ] Smoke `--limit 200`, then full grid under `freeze`, then decide spread + revisit α.
+
+**Open sub-decision (RESOLVED in implementation):**
+1. Swept `spread` set → **`[0.005, 0.010, 0.015, 0.020, 0.025]`** (brackets the +1.5% buffer).
+2. Market-rate path → **crisis-rise profile**: base `market_base_rate` + `market_crisis_rise` (rises over the crash window, then settles). **Not a random walk.**
+3. `volume_base` → **real swap $/day `[$0.5M, $2M, $8M, $30M]`**; `volume_behavior` = `spike | flat | freeze` scenario — **judge results under `freeze`** (most conservative).
+
+---
+
 ## References / context for any session
 
 - Walkthrough method that clicks for the user: plain-English formula reading + one-line rule + pretend-numbers example + "when does x = y" trigger context. Symbols overwhelm; abbreviations must be decoded (R=Ratio, not Reserve).
 - Bug: §5.3 rationale "squaring dominates" is false (x² ≤ x). Decision made: fix prose now (approved path).
-- Docs: spec `cdp-stablecoin-protocol/cdp-stablecoin-spec-v2.md` is canonical; mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–F). Do not run `anchor build`/`anchor test`. Use `python3` in Bash, not `python`.`
+- Docs: spec `cdp-stablecoin-protocol/cdp-stablecoin-spec-v2.md` is canonical; mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–G). Do not run `anchor build`/`anchor test`. Use `python3` in Bash, not `python`.

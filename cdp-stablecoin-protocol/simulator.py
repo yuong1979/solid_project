@@ -194,9 +194,45 @@ def build_crash_scenario(scenario_cfg):
     return schedule
 
 
-def hourly_revenue_for(sim, staking_apy, volume_multiplier):
-    staking_yield_hourly = sim.vault_debt * staking_apy / HOURS_PER_YEAR
-    return staking_yield_hourly * volume_multiplier
+def hourly_revenue_for(sim, staking_apy, fee_rate, swap_volume_hourly, borrow_rate):
+    """Framework revenue model — R1 + R2 + R3 (all always-on), per §4.1.
+
+    R1 = staking yield on the debt base (bear-market floor).
+    R2 = pINF curve swap fees = hourly swap volume × fee rate (per-trade fee constant).
+    R3 = recycled vault interest = debt × borrow_rate ÷ HOURS_PER_YEAR (net of premium).
+    borrow_rate = market_rate + spread.
+    Returns (total_hourly, components_dict).
+    """
+    staking = sim.vault_debt * staking_apy / HOURS_PER_YEAR
+    swap_fees = swap_volume_hourly * fee_rate
+    interest = sim.vault_debt * borrow_rate / HOURS_PER_YEAR
+    total = staking + swap_fees + interest
+    return total, {"staking": staking, "swap_fees": swap_fees, "interest": interest}
+
+
+def market_rate_at_step(step, crash_steps, base_rate, crisis_rise):
+    """Market-rate path: oscillates up to `crisis_rise` over the crash window, else base."""
+    if step < crash_steps:
+        frac = (step + 1) / max(1, crash_steps)
+        return base_rate + crisis_rise * frac
+    return base_rate
+
+
+def swap_volume_hourly(base_volume_daily, behavior, step, crash_steps):
+    """Effective hourly swap volume ($/hr) given the base daily volume + behavior.
+
+    behavior: 'spike' → volume rises ~4x during crash span (panic churn).
+              'flat'   → volume constant.
+              'freeze' → volume collapses toward ~5% (liquidity dries).
+    """
+    daily = base_volume_daily
+    if behavior == "spike":
+        frac = min(1.0, (step + 1) / max(1, crash_steps))
+        daily = base_volume_daily * (1.0 + 3.0 * frac)
+    elif behavior == "freeze":
+        frac = min(1.0, (step + 1) / max(1, crash_steps))
+        daily = base_volume_daily * max(0.05, 1.0 - 0.95 * frac)
+    return daily / 24.0
 
 
 def run_scenario(config, run_label, param_values, scenario_cfg=None):
@@ -204,7 +240,7 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
     schedule = build_crash_scenario(scenario_cfg)
 
     defaults = config["simulation_defaults"].copy()
-    for key in ("k_sp", "k_red"):
+    for key in ("k_sp", "k_red", "alpha_sp"):
         if key in param_values:
             defaults[key] = param_values[key]
 
@@ -212,7 +248,13 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
     staking_apy = param_values.get(
         "staking_apy", config["simulation_defaults"].get("staking_apy", 0.065)
     )
-    volume_multiplier = param_values.get("volume_multiplier", 1.0)
+    fee_rate = config["protocol_constants"].get("entry_exit_fee_pct", 0.003)
+    volume_base = param_values.get("volume_base", 8000000.0)  # $ swap/day (base level)
+    volume_behavior = scenario_cfg.get("volume_behavior", "flat")
+    market_base_rate = scenario_cfg.get("market_base_rate", 0.03)
+    crisis_rise = scenario_cfg.get("market_crisis_rise", 0.02)
+    spread = param_values.get("spread", 0.015)
+    crash_steps = scenario_cfg.get("crash_steps", 6)
     liq_delay = param_values.get("liquidation_delay_steps", 0)
     arb_threshold = param_values.get("arb_threshold", 0.01)
 
@@ -223,16 +265,29 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         sim.simulate_market_event(
             drop, effective_redemption, current_step=step, liquidation_delay=liq_delay
         )
-        rev = hourly_revenue_for(sim, staking_apy, volume_multiplier)
+        mrate = market_rate_at_step(step, crash_steps, market_base_rate, crisis_rise)
+        borrow_rate = mrate + spread
+        swap_vol = swap_volume_hourly(volume_base, volume_behavior, step, crash_steps)
+        rev, rev_parts = hourly_revenue_for(
+            sim, staking_apy, fee_rate, swap_vol, borrow_rate
+        )
         crank = sim.run_crank_turn(rev)
         snap = sim.snapshot(step, crank)
         snap["run_label"] = run_label
         snap["arb_threshold"] = arb_threshold
         snap["staking_apy"] = staking_apy
-        snap["volume_multiplier"] = volume_multiplier
+        snap["volume_base"] = volume_base
+        snap["volume_behavior"] = volume_behavior
+        snap["spread"] = spread
+        snap["market_rate"] = round(mrate, 4)
+        snap["borrow_rate"] = round(borrow_rate, 4)
+        snap["revenue_staking"] = round(rev_parts["staking"], 2)
+        snap["revenue_swap"] = round(rev_parts["swap_fees"], 2)
+        snap["revenue_interest"] = round(rev_parts["interest"], 2)
         snap["liquidation_delay_steps"] = liq_delay
         snap["k_sp"] = sim.k_sp
         snap["k_red"] = sim.k_red
+        snap["alpha_sp"] = sim.alpha_sp
         snap["time_step_minutes"] = param_values.get("time_step_minutes", 60)
         history.append(snap)
 
@@ -240,6 +295,13 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
     insolvent = 1 if sim.system_insolvent else 0
     max_w_total = max(h["w_total"] for h in history)
     hours_in_triage = sum(1 for h in history if h["path"] == "triage")
+    borrower_overflow_total = round(sim.borrower_overflow_distributed, 2)
+    # borrower-cost metrics (§6.4): net effective rate proxy + LTV-strain proxy
+    # LTV strain = how much the gross rate would push debt toward the 90% ceiling
+    gross_rate = min(market_base_rate + spread, 1.0)  # annualized
+    ltv_drift_proxy = (
+        gross_rate * max(s["w_total"] for s in history) if history else 0.0
+    )
     summary = {
         "run_label": run_label,
         "insolvent": insolvent,
@@ -255,92 +317,122 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         "final_redemption_reserve": history[-1]["redemption_reserve"],
         "final_r_psm": history[-1]["r_psm"],
         "final_s_ratio": history[-1]["s_ratio"],
-        "borrower_overflow_total": round(sim.borrower_overflow_distributed, 2),
+        "borrower_overflow_total": borrower_overflow_total,
+        "net_effective_rate": round(
+            gross_rate
+            - (
+                borrower_overflow_total
+                / max(sim.vault_debt, 1)
+                * HOURS_PER_YEAR
+                / max(len(history), 1)
+            ),
+            4,
+        ),
+        "ltv_drift_proxy": round(ltv_drift_proxy, 4),
         "time_step_minutes": param_values.get("time_step_minutes", 60),
         "staking_apy": staking_apy,
-        "volume_multiplier": volume_multiplier,
+        "volume_base": volume_base,
+        "volume_behavior": volume_behavior,
+        "spread": spread,
+        "market_rate": round(market_base_rate + crisis_rise, 4),
+        "borrow_rate": round(market_base_rate + crisis_rise + spread, 4),
         "arb_threshold": arb_threshold,
         "liquidation_delay_steps": liq_delay,
         "k_sp": sim.k_sp,
         "k_red": sim.k_red,
+        "alpha_sp": sim.alpha_sp,
     }
     return history, summary
+
+
+def _db_schema_for(conn, sample, table):
+    """Create/clear one SQLite table from a sample dict's keys. Returns insert stmt + cols."""
+    cur = conn.cursor()
+    cur.execute(f"DROP TABLE IF EXISTS {table}")
+    cols = list(sample.keys())
+    defs = ", ".join(
+        f'"{c}" REAL' if isinstance(sample[c], (int, float)) else f'"{c}" TEXT'
+        for c in cols
+    )
+    cur.execute(f"CREATE TABLE {table} ({defs})")
+    placeholders = ", ".join("?" for _ in cols)
+    col_list = ", ".join('"' + c + '"' for c in cols)
+    stmt = f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})"
+    conn.commit()
+    return stmt, cols
 
 
 def grid_search(
     config, output_db=DEFAULT_OUTPUT_DB, output_csv=DEFAULT_OUTPUT_CSV, limit=None
 ):
+    """Streaming grid search: writes each run's steps + summary to SQLite as it goes,
+    so the process never holds all rows in memory and survives OOM/> interrupt
+    with a partially-populated DB rather than losing everything."""
     params = config["parameters"]
     keys = list(params.keys())
     value_lists = [params[k] for k in keys]
     combos = list(itertools.product(*value_lists))
     if limit:
         combos = combos[:limit]
+    if not combos:
+        print("[grid] no parameter combinations to run")
+        return []
 
-    all_history = []
-    all_summaries = []
-    for idx, combo in enumerate(combos):
-        pv = dict(zip(keys, combo))
-        run_label = "run_" + "_".join(f"{k}{v}" for k, v in pv.items())
-        history, summary = run_scenario(config, run_label, pv)
-        all_history.extend(history)
-        all_summaries.append(summary)
-        if (idx + 1) % 50 == 0 or idx == 0:
-            print(
-                f"[grid] {idx + 1}/{len(combos)} runs complete "
-                f"(insolvent so far: {sum(s['insolvent'] for s in all_summaries)})"
-            )
-
-    write_outputs(all_history, all_summaries, output_db, output_csv)
-    print(
-        f"[grid] done. {len(combos)} runs, "
-        f"{sum(s['insolvent'] for s in all_summaries)} insolvent. "
-        f"DB -> {output_db}\n     CSV summaries -> {output_csv}"
-    )
-    return all_summaries
-
-
-def write_outputs(history, summaries, output_db, output_csv):
     conn = sqlite3.connect(str(output_db))
     cur = conn.cursor()
-    cur.execute("DROP TABLE IF EXISTS steps")
-    cur.execute("DROP TABLE IF EXISTS run_summaries")
-    if history:
-        cols = list(history[0].keys())
-        col_defs = ", ".join(
-            f'"{c}" REAL' if isinstance(history[0][c], (int, float)) else f'"{c}" TEXT'
-            for c in cols
-        )
-        cur.execute(f"CREATE TABLE steps ({col_defs})")
-        placeholders = ", ".join("?" for _ in cols)
-        col_list = ", ".join('"' + c + '"' for c in cols)
-        cur.executemany(
-            f"INSERT INTO steps ({col_list}) VALUES ({placeholders})",
-            [[row[c] for c in cols] for row in history],
-        )
-    if summaries:
-        scols = list(summaries[0].keys())
-        sdefs = ", ".join(
-            f'"{c}" REAL'
-            if isinstance(summaries[0][c], (int, float))
-            else f'"{c}" TEXT'
-            for c in scols
-        )
-        cur.execute(f"CREATE TABLE run_summaries ({sdefs})")
-        splace = ", ".join("?" for _ in scols)
-        scol_list = ", ".join('"' + c + '"' for c in scols)
-        cur.executemany(
-            f"INSERT INTO run_summaries ({scol_list}) VALUES ({splace})",
-            [[s[c] for c in scols] for s in summaries],
-        )
+
+    combos_iter = iter(combos)
+    first_combo = next(combos_iter)
+    first_pv = dict(zip(keys, first_combo))
+    first_label = "run_" + "_".join(f"{k}{v}" for k, v in first_pv.items())
+    first_history, first_summary = run_scenario(config, first_label, first_pv)
+
+    step_sql, step_cols = _db_schema_for(conn, first_history[0], "steps")
+    sum_sql, sum_cols = _db_schema_for(conn, first_summary, "run_summaries")
+
+    def insert_steps(history):
+        cur.executemany(step_sql, [[row[c] for c in step_cols] for row in history])
+
+    def insert_summary(summary):
+        cur.execute(sum_sql, [summary[c] for c in sum_cols])
+
+    insert_steps(first_history)
+    insert_summary(first_summary)
+    total_gap = len(combos) - 1
+    insolvent = first_summary["insolvent"]
+    all_summaries = [first_summary]
+    idx = 1
+
+    for combo in combos_iter:
+        pv = dict(zip(keys, combo))
+        label = "run_" + "_".join(f"{k}{v}" for k, v in pv.items())
+        history, summary = run_scenario(config, label, pv)
+        insert_steps(history)
+        insert_summary(summary)
+        insolvent += summary["insolvent"]
+        all_summaries.append(summary)
+        if idx % 50 == 0 or idx == total_gap:
+            conn.commit()
+            print(
+                f"[grid] {idx}/{len(combos)} runs complete "
+                f"(insolvent so far: {insolvent})"
+            )
+        idx += 1
+
     conn.commit()
     conn.close()
 
     with open(output_csv, "w", newline="") as fh:
-        if summaries:
-            writer = csv.DictWriter(fh, fieldnames=list(summaries[0].keys()))
+        if all_summaries:
+            writer = csv.DictWriter(fh, fieldnames=list(all_summaries[0].keys()))
             writer.writeheader()
-            writer.writerows(summaries)
+            writer.writerows(all_summaries)
+
+    print(
+        f"[grid] done. {len(combos)} runs, {insolvent} insolvent. "
+        f"DB -> {output_db}\n     CSV summaries -> {output_csv}"
+    )
+    return all_summaries
 
 
 def demo():
@@ -365,7 +457,8 @@ def single():
         "default_single",
         {
             "staking_apy": 0.065,
-            "volume_multiplier": 3.0,
+            "volume_base": 8000000.0,
+            "spread": 0.015,
             "arb_threshold": 0.01,
             "liquidation_delay_steps": 1,
             "k_sp": 0.25,

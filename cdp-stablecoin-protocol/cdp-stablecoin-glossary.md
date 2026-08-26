@@ -36,7 +36,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **Swap-fee revenue** | The protocol's inbox revenue from bonding-curve entry/exit fees (~0.3%). Flows into the Protocol Treasury; a pro-rata share can be distributed to liquidators (see "Liquidator income"). |
 | **Liquidation proceeds** | Seized pINF the Stability Pool itself acquires at an 8% discount. Grows the pool's own capital stock, not a liquidator payout. |
 | **Liquidation margin** | The spread liquidators realize when seized pINF (taken at 8% discount) is sold/receives at market price. A liquidator income. |
-| **Automation Premium** | The +1.50% fee on the global pool that funds hourly crank/operating costs. Distinct from curve premium. |
+| **Automation Premium (buffer spread)** | The `+spread` markup over market, swept for optimization, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
 | **Curve premium / discount** | pINF's mint/burn price spread above / below raw INF on Jupiter. |
 
 ## Allocation states

@@ -183,6 +183,8 @@ All protocol revenue is captured into a single **Protocol Treasury** — the cap
 ### 4.1 Revenue capture — all five sources + Operating Buffer
 A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a pass-through in the long run: every Crank drains its full balance into the pro-rata split, so it holds no strategic reserve by design. Allocation of the drained balance: §5.3.
 
+> **Modeled revenue (R1–R3, per the simulator):** the current simulation models three always-on sources — R1 INF staking yield, R2 pINF curve swap fees (`volume × 0.3%`), R3 recycled vault interest (`debt × (market_rate + spread)`). The Automation Premium/`spread` is swept as an optimization knob and doubles as the crisis buffer that tops up R1+R2 during rapid pool drawdowns; idle buffer overflows back to borrowers. R4 (50% PSM entry fees) and the separate R5 accounting are deferred (documented, not modeled).
+
 ---
 
 ## 5. Peg Crisis, Liquidity Defense & Allocation
@@ -576,7 +578,11 @@ The reference implementation lives in standalone files alongside this doc — **
 |---|---|---|
 | **Time step interval** (`time_step_minutes`) | [1, 10, 30, 60, 120] | 1/10 min: high-frequency liquidation cascades and oracle race-conditions. 30/60 min: matches standard oracle heartbeats and the protocol's Crank frequency — the sweet spot, simulating user behavior continuously with one SYR allocation per step. 120 min: tests if a delayed Crank fails to capture revenue fast enough to save a draining pool. |
 | **Staking yield** (`staking_apy`) | [0.04, 0.065, 0.09] | Yield engines dry up during bear markets or intense unstaking. Test if the router can still heal deficits if base LST yield drops to its historical floor of 4%. |
-| **Organic protocol volume modifier** (`volume_multiplier`) | [0.2, 1.0, 3.0, 8.0] | HFT volume spikes during crashes (massive swap fees). Panics can also freeze liquidity (0.2x). The protocol must survive both high-yield chaos and low-yield silence. |
+| **Base swap volume** (`volume_base`) | [$0.5M, $2M, $8M, $30M] per day | The base level of pINF curve swap volume; fee revenue = volume × 0.3%. Swept as a *level*. |
+| **Volume behavior** (`volume_behavior`) | `spike` \| `flat` \| `freeze` (scenario) | What volume does **during** the crash. `spike` = panic churn (fees rise, optimistic); `flat` = neutral; `freeze` = liquidity dries (fees collapse ~5%, most conservative — the regime results are judged under). |
+| **Market rate base** (`market_base_rate`) + crisis rise | scenario | Oracle-linked baseline that the recycled-vault-interest rate tracks; varies over the run (rises during crisis). *Not a knob — a scenario input.* |
+| **Buffer spread** (`spread`) | [0.005, 0.010, 0.015, 0.020, 0.025] | The swept markup over market (the +1.50% "Automation Premium" re-framed as the crisis buffer). Too high → borrower opportunity cost; too low → insufficient defense buffer. Idle spread overflows to borrowers. |
+| **Market rate oscillate amplitude** | scenario | How far the market rate rises during the crash window. |
 | **Arbitrageur slippage / behavior cutoff** (`arb_threshold`) | [0.003, 0.005, 0.015, 0.03] | Arbitrageurs won't defend the peg if gas + slippage cost more than profit. 0.03 simulates a fragmented, high-slippage market where arbitrageurs refuse to step in until the stablecoin falls to $0.97. |
 | **Liquidation execution latency** (`liquidation_delay_steps`) | [0, 1, 3, 6] | During extreme liquidations, Solana can experience deep RPC congestion. A delay of 3–6 steps simulates liquidation bots blocked for minutes/hours, allowing undercollateralized vaults to sit un-liquidated while prices slide. |
 | **Stability Pool target cap** (`k_sp`) | [0.15, 0.20, 0.25, 0.35] | Sweet spot where protocol stays fully secure without over-allocating capital and stripping long-term borrowers of debt-erosion rewards. |
