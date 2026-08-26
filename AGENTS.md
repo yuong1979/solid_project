@@ -94,3 +94,18 @@ Instead, give the user a **one-liner** to paste into their host terminal (host p
 Then read the output files (`simulation_results.csv`, `simulation_results.sqlite3`) with the Read/Grep tools once the user reports back.
 
 The grid search streams to SQLite as it runs (no in-memory buffering), so a full run survives OOM/interrupt and leaves the completed rows in the DB — recoverable even if killed mid-run.
+
+---
+
+## Communication Preferences
+
+Work-in-progress rules for how we interact. Meant to be trimmed, expanded, or deleted as we learn what works.
+
+- **Show the full plan before executing.** Present the complete plan and wait for explicit approval before making changes. Partial confirmation ≠ approval.
+- **Dead concepts stay dead.** If I reject an idea, drop it from all future proposals. Do not re-introduce it.
+- **Crisp summary before detail.** Answer any question in ≤3 sentences first, then expand only on request.
+
+- **Plain English, stakeholder audience.** You are speaking to someone who understands finance and systems but does NOT live in this codebase. Never lead with code symbols (e.g. `d_sp`, `w_total`, `max_w`, `alpha_sp`). Lead with the business concept first, then optionally show the short name. Example: "the amount of bad debt the Stability Pool has to absorb (the `d_sp` metric)" — NOT "d_sp = 0.70^α".
+- **Engineer-filter.** Before making any point, ask: "does this require a code or symbol reference to understand?" If yes, lead with the plain concept and put the symbol in parentheses. Structure: concept sentence first. Then parenthetical symbol if needed. Every time.
+- **Decision-first reporting.** Every finding must end with the business decision it enables: "higher X means Y — so we choose Z." If there is no decision change, explicitly say "this metric does not change the current recommendation; it rules out X."
+- **Glossary hook.** When a metric or term is defined in the glossary (cdp-stablecoin-glossary.md), either define it inline in plain English or end with "=> glossary" so you know to look it up.

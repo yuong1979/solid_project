@@ -69,3 +69,20 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `D_psm` | PSM Reserve deficit weight = `max(0, 1 − R_psm)^α_psm`. |
 | `D_sp` | Stability Pool deficit weight = `max(0, (K_sp − S_ratio) / K_sp)^α_sp`. |
 | `D_red` | Redemption Reserve deficit weight = `max(0, (C_red − RedemptionReserve) / C_red)^α_red`. |
+
+## Key simulator metrics (summary row)
+
+| Metric | Business meaning |
+|---|---|
+| `w_total` | System stress level at a single step. Sum of all three pool deficit weights (D_psm + D_sp + D_red). The higher this number, the more pools are endangered. When w_total = 0, the protocol is in peacetime. |
+| `max_w_total` | The worst system stress recorded over the full simulation run. A single number that captures the peak danger point. Lower is safer. |
+| `final_w_total` | System stress at the last step of the run. Shows whether the protocol heals by the end. A value of 0 means fully healed; above 0 means still in triage. |
+| `hours_in_triage` | Number of hours the protocol spent in triage (w_total > 0). If this equals total_steps, the protocol never fully healed within the simulation horizon. |
+| `insolvent` | True failure flag (1 = insolvent, 0 = solvent). When 1, at least one pool ran out of funds entirely. The hardest failure metric — everything else is recoverable. |
+| `net_effective_rate` | What borrowers effectively pay as an interest rate, after accounting for overflow rebates. A gross rate minus any surplus returned to borrowers during peacetime. Lower is better for borrowers. |
+| `ltv_drift_proxy` | Proxy for borrower loan-to-value ratio drift under stress. Combines the gross borrowing rate with the peak stress. Higher values signal more borrower strain. |
+| `borrower_overflow_total` | Total surplus revenue returned to borrowers over the full run. Revenue that was not needed by the defense pools flows back here. Higher values mean borrowers get more rebate. |
+| `circuit_breaker_ever_active` | Whether the circuit breaker was tripped at any point (w_total > 0.80 threshold). 1 = tripped, 0 = never tripped. |
+| `revenue_staking` (R1) | Bear-market floor revenue from the Solana staking yield on INF. Calculated as vault_debt × staking_apy ÷ hours_per_year. Always on. |
+| `revenue_swap` (R2) | Revenue from the bond curve's entry/exit swap fees. Calculated as hourly swap volume × entry_exit_fee_pct (0.3%). Depends on how much people trade pINF. Under `freeze` scenario, volume collapses. |
+| `revenue_interest` (R3) | Recycled vault interest — what borrowers pay to service loans. Calculated as vault_debt × (market_rate + spread) ÷ hours_per_year. The larger of the three revenue lines during normal conditions. |
