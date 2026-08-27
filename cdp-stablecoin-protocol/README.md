@@ -38,11 +38,11 @@ All commands use the venv's interpreter (`.venv/bin/python3`). Three modes:
 # 1. demo — reproduces the doc's 3-hour crash example, prints a table.
 .venv/bin/python3 simulator.py demo
 
-# 2. single — one full 72-step scenario with defaults, prints per-step table + summary.
+# 2. single — one full 72-hour (72-iteration) scenario with defaults, prints per-iteration table + summary.
 .venv/bin/python3 simulator.py single
 
 # 3. grid — full parametric grid search over every parameter combination in config.json.
-#    Writes simulation_results.sqlite3 (per-step + per-run tables) and simulation_results.csv (run summaries).
+#    Writes simulation_results.sqlite3 (per-hour + per-run tables) and simulation_results.csv (run summaries).
 cd <project> && python3 simulator.py grid
 
 #    grid smoke test (cap at N permutations):
@@ -54,21 +54,54 @@ synced, so use plain `python3` — deps are stdlib + optional pandas.)
 
 ## What the grid search does
 
-For every combination in `config.json` → `parameters` (an 9-dimensional grid:
-time_step_minutes, staking_apy, volume_base, spread, arb_threshold,
-liquidation_delay_steps, k_sp, k_red, alpha_sp), `simulator.py`:
+The simulator is a **time-lapse of the protocol**. It takes one set of parameter
+values (e.g. `alpha_sp=2.0`, `spread=1.5%`) and plays out what happens hour by hour
+over **72 hours (3 days)**. Each hour is one **iteration** — the simulator runs its
+full sequence for that hour: apply price changes, collect revenue, check pool
+health, split revenue, record the results.
 
-1. Builds a 72-step crash scenario: a ~35% SOL drawdown spread over the first 6
-   steps, with decaying panic redemptions, a market-rate path (rises during the
-   crisis), and a volume behavior (`spike | flat | freeze`).
+- **One test (one "run")** = one set of parameter values, played across 72 iterations (= 72 hours = 3 days).
+- **Grid search (or "test-every-value")** = running that same 72-hour test once for *every* combination of every parameter value in `config.json`.
+
+Example: if `alpha_sp` has `[0.5, 1.0]` and `spread` has `[0.5%, 1.5%]`, the grid runs 4 tests total, each 72 iterations long:
+
+```
+Test 1: alpha_sp=0.5, spread=0.5%  → 72 hours of simulation
+Test 2: alpha_sp=0.5, spread=1.5%  → 72 hours of simulation
+Test 3: alpha_sp=1.0, spread=0.5%  → 72 hours of simulation
+Test 4: alpha_sp=1.0, spread=1.5%  → 72 hours of simulation
+```
+
+For every combination in `config.json` → `parameters` (an 8-dimensional grid:
+staking_apy, volume_base, spread, arb_threshold, liquidation_delay_steps,
+k_sp, k_red, alpha_sp), `simulator.py`:
+
+1. Builds a 72-hour crash scenario: a ~35% SOL drawdown spread over the first 6
+   hours, with decaying panic redemptions over 12 hours, a market-rate path (rises
+   during the crisis), and a volume behavior (`spike | flat | freeze`).
 2. Computes hourly revenue as **R1 + R2 + R3** — staking yield + swap fees
    (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
-   Runs the SYR per step: computes the PSM/Stability/Redemption deficit weights
+   Runs the SYR each hour: computes the PSM/Stability/Redemption deficit weights
    and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers) or
    Path B (triage → pro-rata split), evaluates the circuit breaker.
-3. Records every step and a per-run summary **streaming to SQLite as it goes**,
+3. Records every hour and a per-run summary **streaming to SQLite as it goes**,
    so the process never buffers all rows in memory and a partial run (killed /
    OOM) still leaves the completed rows in the DB.
+
+### Example timeline (first 12 hours of a run)
+
+```
+Hour 0:  SOL price drops $100 → $93.10.   $180,000 panic redemption drains
+         Redemption Reserve.  ~$345,000 bad debt liquidated from Stability Pool.
+         Revenue collected (~$120/hr) and split across impaired pools.
+Hour 1:  SOL price drops $93.10 → $86.73.  $165,000 redemption drain (decaying).
+           ~$333,000 bad debt liquidated.
+Hour 2–5: price keeps falling toward $65.00; redemptions and bad debt continue
+           shrinking each hour.
+Hour 6:   price stops falling at $65.00.  Redemptions continue decaying.
+Hour 12:  redemptions reach $0.  Pure healing phase begins — for the remaining
+           60 hours there are no new shocks, only revenue collection and pool healing.
+```
 
 Each run is a permutation of the ranges. Use `--limit` for a quick smoke test.
 

@@ -36,7 +36,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **Swap-fee revenue** | The protocol's inbox revenue from bonding-curve entry/exit fees (~0.3%). Flows into the Protocol Treasury; a pro-rata share can be distributed to liquidators (see "Liquidator income"). |
 | **Liquidation proceeds** | Seized pINF the Stability Pool itself acquires at an 8% discount. Grows the pool's own capital stock, not a liquidator payout. |
 | **Liquidation margin** | The spread liquidators realize when seized pINF (taken at 8% discount) is sold/receives at market price. A liquidator income. |
-| **Automation Premium (buffer spread)** | The `+spread` markup over market, swept for optimization, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
+| **Automation Premium (buffer spread)** | The `+spread` markup over market, tested at every value (grid search) to find the best setting, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
 | **Curve premium / discount** | pINF's mint/burn price spread above / below raw INF on Jupiter. |
 
 ## Allocation states
@@ -74,10 +74,10 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 
 | Metric | Business meaning |
 |---|---|
-| `w_total` | System stress level at a single step. Sum of all three pool deficit weights (D_psm + D_sp + D_red). The higher this number, the more pools are endangered. When w_total = 0, the protocol is in peacetime. |
-| `max_w_total` | The worst system stress recorded over the full simulation run. A single number that captures the peak danger point. Lower is safer. |
-| `final_w_total` | System stress at the last step of the run. Shows whether the protocol heals by the end. A value of 0 means fully healed; above 0 means still in triage. |
-| `hours_in_triage` | Number of hours the protocol spent in triage (w_total > 0). If this equals total_steps, the protocol never fully healed within the simulation horizon. |
+| `w_total` | System stress level at a single hour (one iteration). Sum of all three pool deficit weights (D_psm + D_sp + D_red). The higher this number, the more pools are endangered. `w_total = 0` means the protocol is in peacetime. **Reading the scale:** 0.00 = all pools healthy; 0.01–0.30 = mild triage (one pool slightly below ceiling); 0.30–0.60 = moderate stress (several pools impaired); 0.60–1.00 = heavy stress; > 1.00 = severe; > 0.80 trips the circuit breaker (new borrowing frozen). The exact numbers depend on `alpha_sp`, because the exponent compresses or inflates the Stability Pool's deficit (e.g. a pool 40% below ceiling scores 0.40 at α=1 but only 0.16 at α=2). |
+| `max_w_total` | The single worst `w_total` value recorded across all 72 hours of one test run. A single number capturing the peak danger point. Lower is safer. **Why it matters:** when every test survives (nobody goes insolvent), this replaces "did it die?" as the discriminator — it measures *how close to failure* the protocol got. Example: in the freeze grid, `alpha_sp=0.5` gave `max_w_total=1.40` (worse) vs `alpha_sp=3.0` giving `0.92` (better); a higher exponent throttles the Stability Pool's revenue share and lets the other pools heal, lowering peak stress. |
+| `final_w_total` | System stress at the last hour of the run. Shows whether the protocol heals by the end. A value of 0 means fully healed; above 0 means still in triage. |
+| `hours_in_triage` | Number of hours the protocol spent in triage (w_total > 0). If this equals total_steps (72), the protocol never fully healed within the simulation horizon. |
 | `insolvent` | True failure flag (1 = insolvent, 0 = solvent). When 1, at least one pool ran out of funds entirely. The hardest failure metric — everything else is recoverable. |
 | `net_effective_rate` | What borrowers effectively pay as an interest rate, after accounting for overflow rebates. A gross rate minus any surplus returned to borrowers during peacetime. Lower is better for borrowers. |
 | `ltv_drift_proxy` | Proxy for borrower loan-to-value ratio drift under stress. Combines the gross borrowing rate with the peak stress. Higher values signal more borrower strain. |
