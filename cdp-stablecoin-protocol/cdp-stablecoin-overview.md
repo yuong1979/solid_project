@@ -36,10 +36,11 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
        \            |   interest    |          (deferred)  (deferred)
         \__         /        ___   /                R4          R5
            ▼       ▼        ▼     ▼
-       ┌────────────────────────────────────────────────────────────┐
-       │                    PROTOCOL TREASURY                        │
-       │              (physically holds all earnings)               │
-       └────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────┐
+        │                    PROTOCOL TREASURY                        │
+        │       (holds native LSTs + strategic over-provisioned      │
+        │        buffer target: vault_debt × treasury_buffer_mult)   │
+        └────────────────────────────────────────────────────────────┘
                                            │  read each hourly Crank
                                            ▼
                           ┌──────────────────────────┐
@@ -55,7 +56,7 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
                INF de-peg    │   liquidations │    redemptions
                (undercollateral. R_psm<1)  bad debt      (arbitrageur redeem)
                               ▼         ▼         ▼
-                          all deficits = 0  (W_Total = 0): 100% surplus
+                          all deficits = 0 (W_Total = 0) AND Treasury buffer full → overflow
                                  ▼
                           ┌─────────────┐
                           │ BORROWER    │  debt erosion ∝ Debt × maturity_factor
@@ -83,7 +84,7 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
 
 | Condition (`W_Total`) | Revenue split | α exponent | Destination |
 |---|---|---|---|
-| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × maturity_factor` — Dollar-Days), paced over a 3-day release window (§6.5) |
+| **Path A** — `W_Total = 0` + Treasury LST buffer full | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × maturity_factor` — Dollar-Days), paced over a 3-day release window (§6.5). If buffer below target, builds it first |
 | **Path B** — `W_Total > 0` (any pool below ceiling) | Pro-rata `D_x / W_Total` | `D_psm` α=1 · `D_sp` α=2 · `D_red` α=1 | PSM Reserve · Stability Pool · Redemption Reserve · **Borrower Overflow = 0** (and its release is frozen — §6.5) |
 
 Deficit weights: `D_psm = max(0, 1−R_psm)`, `D_sp = max(0, (K_sp−S_ratio)/K_sp)²`, `D_red = max(0, (C_red−RedemptionReserve)/C_red)`; `W_Total = D_psm + D_sp + D_red`. Full formulas in spec §5.3.

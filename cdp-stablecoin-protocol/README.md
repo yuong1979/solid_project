@@ -82,9 +82,10 @@ k_sp, k_red, alpha_sp), `simulator.py`:
 2. Computes hourly revenue as **R1 + R2 + R3** — staking yield + swap fees
    (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
    Runs the SYR each hour: computes the PSM/Stability/Redemption deficit weights
-and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers, metered
-    on a paced 3-day release window) or Path B (triage → pro-rata split, overflow
-    release frozen), evaluates the circuit breaker.
+and `W_Total`, routes hourly revenue via Path A (peacetime → **first fills the
+    Treasury LST over-provisioning buffer**, then overflow, metered on a paced 3-day
+    release window) or Path B (triage → pro-rata split, overflow release frozen),
+    evaluates the circuit breaker.
 3. Records every hour and a per-run summary **streaming to SQLite as it goes**,
    so the process never buffers all rows in memory and a partial run (killed /
    OOM) still leaves the completed rows in the DB.
@@ -115,12 +116,17 @@ Each run is a permutation of the ranges. Use `--limit` for a quick smoke test.
   `redemption_reserve`, `psm_reserve_usd`, `r_psm`, `s_ratio`, `w_total`,
   `path` (`peacetime`/`triage`), `borrower_overflow_step` (what was actually
   released that hour), `pending_overflow` (surplus accrued but not yet released),
-  `release_window_hours`, `release_frozen` (1 during alert), `circuit_breaker_active`,
+  `release_window_hours`, `release_frozen` (1 during alert),
+  `treasury_lst_usd` (current Treasury LST buffer value),
+  `treasury_lst_build_step` (revenue diverted to the buffer that hour),
+  `circuit_breaker_active`,
   `system_insolvent`, plus the parameter columns for that run.
 - `run_summaries` — one row per run. Key columns: `run_label`, `insolvent`,
   `max_w_total`, `final_w_total`, `hours_in_triage`, `circuit_breaker_ever_active`,
   `borrower_overflow_total`, `pending_overflow_final` (surplus still unreleased at
-  the end — capital drag), `release_freeze_ever_active`, plus the parameter columns.
+  the end — capital drag), `release_freeze_ever_active`,
+  `final_treasury_lst_usd` (buffer end value), `hours_treasury_building`
+  (hours revenue was diverted to filling the buffer), plus the parameter columns.
 
 **`simulation_results.csv`** — the `run_summaries` table in flat CSV form.
 
@@ -171,7 +177,7 @@ PY
 Edit `config.json`:
 
 - `parameters` — the grid ranges (the values permutated in `grid` mode; incl. `volume_base` $/day and the `spread` buffer).
-- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s (`entry_exit_fee_pct`).
+- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s (`entry_exit_fee_pct`), release-window hours, and the Treasury over-provisioning buffer multiplier (`treasury_buffer_multiplier`, v1 = 3.0).
 - `simulation_defaults` — starting pool balances, debt, revenue, k_sp/k_red
   defaults used by `demo`/`single`.
 - `scenario_defaults` — crash shape (total steps, crash steps, total drop %,

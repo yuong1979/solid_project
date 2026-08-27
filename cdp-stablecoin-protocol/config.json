@@ -9,7 +9,8 @@
     "entry_exit_fee_pct": 0.003,
     "automation_premium_pct": 0.015,
     "release_window_peacetime_hours": 72,
-    "release_window_alert_hours": 336
+    "release_window_alert_hours": 336,
+    "treasury_buffer_multiplier": 3.0
   },
   "simulation_defaults": {
     "starting_sol_price": 100.0,

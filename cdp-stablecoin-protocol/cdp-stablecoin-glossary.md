@@ -13,7 +13,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **pINF** | The walled-garden bonding-curve wrapper around INF. Mints from raw INF; burns back to raw INF. |
 | **CDP vault** | A borrower's isolated debt position — pINF locked as collateral, stablecoin minted against it. |
 | **Sovereign Yield Router (SYR)** | The protocol's central allocation brain. Exists only as logic: reads the Protocol Treasury each Crank and directs revenue across the four pools; holds no capital itself. |
-| **Protocol Treasury** | The capital-holding account that consolidates all protocol revenue (staking yield, curve swap fees, recycled vault interest, 50% PSM entry fees, automation premium excess). Physically holds earnings until the SYR distributes each Crank. The Automation Premium Operating Buffer is a ring-fenced sub-account within it. |
+| **Protocol Treasury** | The capital-holding account that consolidates all protocol revenue (staking yield, curve swap fees, recycled vault interest, 50% PSM entry fees, automation premium excess). **Holds native, yield-bearing LSTs** and a strategic over-provisioning buffer. Physically holds earnings until the SYR distributes each Crank. The Automation Premium Operating Buffer is a ring-fenced sub-account within it. |
 | **Stability Pool** | One of the four pools. The Tier 2 liquidation backstop. Holds native stablecoins, clears bad vault debt. |
 | **PSM Reserve** | The pool that backs stablecoins minted through the upper-peg Direct Minting Window (> $1.00 defense). |
 | **Redemption Reserve** | The pool that pays redemptions (< $1.00 lower-peg Tier 1 defense). |
@@ -38,6 +38,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **Liquidation margin** | The spread liquidators realize when seized pINF (taken at 8% discount) is sold/receives at market price. A liquidator income. |
 | **Automation Premium (buffer spread)** | The `+spread` markup over market, tested at every value (grid search) to find the best setting, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
 | **Curve premium / discount** | pINF's mint/burn price spread above / below raw INF on Jupiter. |
+| **Treasury over-provisioning buffer** | The strategic LST reserve the Treasury holds, targeted at `vault_debt × treasury_buffer_multiplier` (v1 candidate 3x). Overflow to borrowers is gated on the buffer being full. Survives a ~66% LST drawdown. See §4.1. |
 | **Release window** | The window over which accrued Borrower Overflow is metered into the reward ledger — 3 days (72 h) in peacetime; a literal freeze (0 release) during triage (`W_Total > 0`). See Two-Tiered Static Floor (§6.5). |
 
 ## Allocation states
@@ -66,6 +67,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `W_Total` | Total Crisis Weight = `D_psm + D_sp + D_red`. |
 | `I_G` | Global Reward Index (lazy distribution ledger). |
 | `B_ovf` | Pending Borrower Overflow — surplus earmarked for borrowers but not yet released by the Two-Tiered Static Floor pacing (§6.5). |
+| `T_buf` | Treasury LST buffer value (USD). Buffer target = `vault_debt × treasury_buffer_multiplier`. |
 | `P_INF` | INF price used in `R_psm` calculation. |
 | `Q_psm` | Quantity of pINF held in the PSM Reserve. |
 | `S_psm` | Stablecoin supply minted through the PSM (upper-peg Direct Minting Window). |

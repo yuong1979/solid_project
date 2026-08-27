@@ -54,8 +54,10 @@ class SovereignCDPSimulator:
             "release_window_peacetime_hours", 72
         )
         self.release_window_alert_hours = consts.get("release_window_alert_hours", 336)
+        self.treasury_buffer_multiplier = consts.get("treasury_buffer_multiplier", 3.0)
 
         self.sol_price = sims["starting_sol_price"]
+        self.treasury_lst_units = sims.get("starting_treasury_lst_units", 0.0)
         self.vault_debt = sims["starting_vault_debt"]
         self.psm_debt = sims["starting_psm_debt"]
         self.stability_pool = sims["starting_stability_pool"]
@@ -113,8 +115,17 @@ class SovereignCDPSimulator:
                 "pending_overflow": self.pending_overflow,
                 "release_window_hours": self.release_window_alert_hours,
                 "release_frozen": True,
+                "treasury_lst_build": 0.0,
             }
-        self.pending_overflow += hourly_revenue
+        # Peacetime: first fill the over-provisioning Treasury LST buffer (§4.1).
+        # Overflow to borrowers only once the buffer reaches its target.
+        buffer_value = self.treasury_lst_units * self.sol_price
+        buffer_target = self.vault_debt * self.treasury_buffer_multiplier
+        shortfall = max(0.0, buffer_target - buffer_value)
+        build = min(hourly_revenue, shortfall)
+        self.treasury_lst_units += build / self.sol_price if self.sol_price > 0 else 0.0
+        surplus = hourly_revenue - build
+        self.pending_overflow += surplus
         released = self.pending_overflow / self.release_window_peacetime_hours
         self.pending_overflow -= released
         self.borrower_overflow_distributed += released
@@ -129,6 +140,7 @@ class SovereignCDPSimulator:
             "pending_overflow": self.pending_overflow,
             "release_window_hours": self.release_window_peacetime_hours,
             "release_frozen": False,
+            "treasury_lst_build": build,
         }
 
     def process_pending_liquidations(self, current_step):
@@ -179,6 +191,8 @@ class SovereignCDPSimulator:
             "stability_pool": round(self.stability_pool, 2),
             "redemption_reserve": round(self.redemption_reserve, 2),
             "psm_reserve_usd": round(self.psm_reserve_inf * self.sol_price, 2),
+            "treasury_lst_usd": round(self.treasury_lst_units * self.sol_price, 2),
+            "treasury_lst_build_step": round(crank_result["treasury_lst_build"], 2),
             "r_psm": round(self.get_psm_solvency_ratio(), 4),
             "s_ratio": round(self.get_s_ratio(), 4),
             "w_total": round(w_total, 4),
@@ -339,6 +353,12 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         "final_s_ratio": history[-1]["s_ratio"],
         "borrower_overflow_total": borrower_overflow_total,
         "pending_overflow_final": round(sim.pending_overflow, 2),
+        "final_treasury_lst_usd": round(
+            sim.treasury_lst_units * history[-1]["sol_price"], 2
+        ),
+        "hours_treasury_building": sum(
+            1 for h in history if h["treasury_lst_build_step"] > 0
+        ),
         "release_freeze_ever_active": 1
         if any(h["release_frozen"] for h in history)
         else 0,

@@ -27,7 +27,7 @@
   - 3.4 Final LTV rule (incl. INF-floor LTV indexing — full rule)
 - §4 Protocol Treasury, Revenue & the Three-Component Model
   - 4.0 How the model is organized — Defense / Revenue / Overflow (sequencing & feedback)
-  - 4.1 Revenue capture — all five sources + Operating Buffer
+  - 4.1 Treasury asset & reserve — LST over-provisioning
 - §5 Peg Crisis, Liquidity Defense & Allocation *(Component A — Expense / Defense; details for §4 A)*
   - 5.1 The four defensive pools (what exists)
   - 5.2 The stress fronts & borrower-collateral isolation
@@ -70,7 +70,8 @@ One row per **resolved** decision. Numeric v1 candidates are deliberately exclud
 | Decision | Statement | Body ref |
 |---|---|---|
 | Sovereign minting engine | Protocol mints its own dollars; no external USD depositors. | §1 |
-| Protocol Treasury | Single capital-holding account consolidates all protocol revenue; the SYR reads and distributes it each Crank. | §4 |
+| Protocol Treasury | Single capital-holding account consolidates all protocol revenue; holds native LSTs; the SYR reads and distributes it each Crank. | §4 |
+| Treasury over-provisioning (Component A) | Treasury holds a strategic LST reserve target `vault_debt × treasury_buffer_multiplier`; overflow to borrowers gated on it being full. Multiplier + gate position are v1 candidates swept by the simulator. | §4.1, §5.3 |
 | Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × maturity_factor` (Dollar-Days of Debt). | §4, §6 |
 | Paced release (Two-Tiered Static Floor) | Borrower Overflow released over a window, not dumped: 3-day linear trickle in peacetime, literal freeze in alert (`W_Total > 0`). Gated on `W_Total`, not an oracle. | §6.5 |
 | Three-layer collateral | INF → pINF (bonding curve) → CDP vault → stablecoin. | §2 |
@@ -212,8 +213,26 @@ mean reading different outputs:
 loans during stress, rates should rise. Whether one dynamic rule is needed is open
 (Appendix A).
 
-### 4.1 Revenue capture — all five sources + Operating Buffer
-A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a long-run pass-through: each Crank drains its balance into the pro-rata split, so it holds no strategic reserve by design — **except** the surplus earmarked for Borrower Overflow, which is released gradually, not all at once, per the Two-Tiered Static Floor pacing in §6.5. Allocation of the drained balance: §5.3.
+### 4.1 Treasury asset & reserve — LST over-provisioning
+**A single capital-holding account** consolidates **all** protocol revenue (INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees, Automation Premium excess). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue.
+
+**What the Treasury holds — native yield-bearing LSTs** (e.g. jitoSOL, or the INF basket itself). Because all protocol revenue and borrower collateral are already denominated in productive LSTs, the Treasury holds the same class: it earns R1 staking yield continuously, is never frozen, and carries no counterparty / freeze-key risk.
+
+**Over-provisioning buffer target.** The Treasury maintains a **strategic LST reserve** sized by a crash multiplier over nominal liabilities — not a pass-through. If the protocol's real-world floor needs $V of cover, the Treasury accumulates `multiplier × V` in LST value before Borrower Overflow activates:
+
+```
+T_buf target ($) = vault_debt × treasury_buffer_multiplier     (v1 candidate: 3.0)
+```
+
+This is the "Extreme Over-Provisioning" stance: even if the LST basket drops 66% in a black swan, the residual value still covers the nominal floor. **The multiplier is a v1 candidate, not a decree** — the simulator sweeps it and the gate position to find the least burdensome that keeps the system solvent (Component A, §5.3).
+
+**Gate note (two candidate positions — a simulation question):**
+- **Option L1 (buffer gates overflow only):** the SYR still fills PSM/Redemption/Stability ceilings first; overflow to borrowers additionally requires the Treasury buffer ≥ target.
+- **Option L2 (buffer pre-gates everything):** the entire revenue stream fills the Treasury LST buffer before any pool allocation or overflow.
+
+The two positions sweep as a parameter (§D); L1 is the starting hypothesis because it is the incremental departure from today's pools.
+
+**Allocation of the drained balance when not gating: §5.3.**
 
 > **Modeled revenue (R1–R3, per the simulator):** the current simulation models three always-on sources — R1 INF staking yield, R2 pINF curve swap fees (`volume × 0.3%`), R3 recycled vault interest (`debt × (market_rate + spread)`). The Automation Premium/`spread` is swept as an optimization knob and doubles as the crisis buffer that tops up R1+R2 during rapid pool drawdowns; idle buffer overflows back to borrowers. R4 (50% PSM entry fees) and the separate R5 accounting are deferred (documented, not modeled).
 
@@ -282,7 +301,7 @@ The three deficits add up into one system-wide stress score. It stays at 0 while
 
 | Path | When it applies | Where revenue goes |
 |---|---|---|
-| **A. Peacetime** | `W_Total = 0` — every pool at/above ceiling | 100% → **Borrower Overflow** (self-paying loop at peak capacity; the only state in which borrower rewards are active) — released to borrowers gradually over the peacetime release window, not all at once (§6.5) |
+| **A. Peacetime** | `W_Total = 0` — every pool at/above ceiling | Revenue accrues into the Treasury. Once the Treasury LST buffer reaches target (`vault_debt × treasury_buffer_multiplier`, §4.1), surplus overflows to **Borrower Overflow** (self-paying loop at peak capacity) — released gradually over the peacetime release window, not all at once (§6.5). If the buffer is below target, surplus builds the buffer instead. |
 | **B. Triage** | `W_Total > 0` — at least one pool below ceiling | **Pro-rata** across the endangered pools; Borrower Overflow = **0%** (frozen) |
 
 In Triage the revenue split is:
@@ -292,7 +311,7 @@ Share to Stability Pool     = D_sp  / W_Total
 Share to Redemption Reserve = D_red / W_Total
 Share to Borrower Overflow  = 0
 ```
-As each pool heals and its deficit hits zero, its weight drops out and revenue tilts toward still-endangered pools. When all deficits return to zero, the system auto-reverts to Path A.
+As each pool heals and its deficit hits zero, its weight drops out and revenue tilts toward still-endangered pools. When all deficits return to zero, the system re-enters peacetime — and Borrower Overflow additionally requires the Treasury LST buffer (§4.1) to be filled. Both the buffer multiplier and the gate position (buffer-gates-overflow L1 vs buffer-pre-gates-everything L2) are v1 candidates the simulator sweeps.
 
 Revenue flows toward all defensive perimeters from the first slot — every pool below its ceiling receives its pro-rata share immediately. Only true net leftovers (all deficits healed) reach borrowers.
 
