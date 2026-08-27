@@ -576,7 +576,7 @@ The reference implementation lives in standalone files alongside this doc — **
 
 | Parameter | Range to test | DeFi logic / why |
 |---|---|---|
-| **Time step interval** (`time_step_minutes`) | [1, 10, 30, 60, 120] | 1/10 min: high-frequency liquidation cascades and oracle race-conditions. 30/60 min: matches standard oracle heartbeats and the protocol's Crank frequency — the sweet spot, simulating user behavior continuously with one SYR allocation per step. 120 min: tests if a delayed Crank fails to capture revenue fast enough to save a draining pool. |
+| **Time step interval** (`time_step_minutes`) | **Fixed at hourly** (60 min) for v1 tuning | **Deferred:** the grid currently tests the hourly regime only. `time_step_minutes` has been removed from the parameter sweep (it was inert — not wired into revenue). Once hourly params are settled, re-enable it to verify the same parameters hold when the STEP represents minutes or days (requires scaling revenue per step). See "Future: other time frames" below the table. |
 | **Staking yield** (`staking_apy`) | [0.04, 0.065, 0.09] | Yield engines dry up during bear markets or intense unstaking. Test if the router can still heal deficits if base LST yield drops to its historical floor of 4%. |
 | **Base swap volume** (`volume_base`) | [$0.5M, $2M, $8M, $30M] per day | The base level of pINF curve swap volume; fee revenue = volume × 0.3%. Swept as a *level*. |
 | **Volume behavior** (`volume_behavior`) | `spike` \| `flat` \| `freeze` (scenario) | What volume does **during** the crash. `spike` = panic churn (fees rise, optimistic); `flat` = neutral; `freeze` = liquidity dries (fees collapse ~5%, most conservative — the regime results are judged under). |
@@ -587,6 +587,8 @@ The reference implementation lives in standalone files alongside this doc — **
 | **Liquidation execution latency** (`liquidation_delay_steps`) | [0, 1, 3, 6] | During extreme liquidations, Solana can experience deep RPC congestion. A delay of 3–6 steps simulates liquidation bots blocked for minutes/hours, allowing undercollateralized vaults to sit un-liquidated while prices slide. |
 | **Stability Pool target cap** (`k_sp`) | [0.15, 0.20, 0.25, 0.35] | Sweet spot where protocol stays fully secure without over-allocating capital and stripping long-term borrowers of debt-erosion rewards. |
 | **Redemption Reserve target cap** (`k_red`) | [0.10, 0.15, 0.20, 0.30] | Sufficient lower-peg defense vs. borrower reward preservation. |
+
+**Future: other time frames.** The grid currently models the **hourly** regime only. To later test whether the chosen parameters also hold at minute or day granularity, re-enable `time_step_minutes` as a swept parameter *and* wire it into revenue scaling (per-step revenue must scale with the step's real duration — `revenue × time_step_minutes / 60`). Deferred until the hourly parameters are settled, to avoid multiplying grid cost before they converge.
 
 ### Three bug patterns to spot in the results database
 Once the database is populated with thousands of rows, look for these classic failure modes via basic SQL filtering:

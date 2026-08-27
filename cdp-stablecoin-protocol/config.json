@@ -30,7 +30,6 @@
     "volume_behavior": "freeze"
   },
   "parameters": {
-    "time_step_minutes": [1, 10, 30, 60, 120],
     "staking_apy": [0.04, 0.065, 0.09],
     "volume_base": [500000.0, 2000000.0, 8000000.0, 30000000.0],
     "spread": [0.005, 0.010, 0.015, 0.020, 0.025],
