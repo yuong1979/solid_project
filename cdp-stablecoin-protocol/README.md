@@ -82,8 +82,9 @@ k_sp, k_red, alpha_sp), `simulator.py`:
 2. Computes hourly revenue as **R1 + R2 + R3** — staking yield + swap fees
    (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
    Runs the SYR each hour: computes the PSM/Stability/Redemption deficit weights
-   and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers) or
-   Path B (triage → pro-rata split), evaluates the circuit breaker.
+and `W_Total`, routes hourly revenue via Path A (peacetime → borrowers, metered
+    on a paced 3-day release window) or Path B (triage → pro-rata split, overflow
+    release frozen), evaluates the circuit breaker.
 3. Records every hour and a per-run summary **streaming to SQLite as it goes**,
    so the process never buffers all rows in memory and a partial run (killed /
    OOM) still leaves the completed rows in the DB.
@@ -112,12 +113,14 @@ Each run is a permutation of the ranges. Use `--limit` for a quick smoke test.
 - `steps` — one row per simulated step per run. Key columns: `run_label`,
   `step`, `sol_price`, `vault_debt`, `psm_debt`, `stability_pool`,
   `redemption_reserve`, `psm_reserve_usd`, `r_psm`, `s_ratio`, `w_total`,
-  `path` (`peacetime`/`triage`), `borrower_overflow_step`,
-  `circuit_breaker_active`, `system_insolvent`, plus the parameter columns for
-  that run.
+  `path` (`peacetime`/`triage`), `borrower_overflow_step` (what was actually
+  released that hour), `pending_overflow` (surplus accrued but not yet released),
+  `release_window_hours`, `release_frozen` (1 during alert), `circuit_breaker_active`,
+  `system_insolvent`, plus the parameter columns for that run.
 - `run_summaries` — one row per run. Key columns: `run_label`, `insolvent`,
   `max_w_total`, `final_w_total`, `hours_in_triage`, `circuit_breaker_ever_active`,
-  `borrower_overflow_total`, plus the parameter columns.
+  `borrower_overflow_total`, `pending_overflow_final` (surplus still unreleased at
+  the end — capital drag), `release_freeze_ever_active`, plus the parameter columns.
 
 **`simulation_results.csv`** — the `run_summaries` table in flat CSV form.
 
@@ -186,9 +189,11 @@ simulation** — the point of the grid search is to find where they break.
 - The simulator is a *reference* model, not the production Rust/Anchor program.
   Its job is to find the breaking points of the v1 candidate parameters before
   audit.
-- Core math to keep faithful: the three deficit formulas and the Path A / Path B
-  split in `run_crank_turn` (these mirror §5.3 of the design doc exactly).
-  If you change the allocation logic, update both the code and the doc together.
+- Core math to keep faithful: the three deficit formulas, the Path A / Path B
+  split in `run_crank_turn` (these mirror §5.3 of the design doc exactly), and the
+  paced-overflow release in `run_crank_turn` (peacetime trickle at 1/72 of `pending_overflow`
+  per hour; literal freeze in triage — mirrors §6.5). If you change the allocation logic,
+  update both the code and the doc together.
 - `simulate_market_event` applies liquidations immediately when
   `liquidation_delay <= 0` (faithful to the doc's worked example) and queues them
   otherwise (to support the `liquidation_delay_steps` parameter).

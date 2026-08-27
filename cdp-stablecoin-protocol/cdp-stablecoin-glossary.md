@@ -38,6 +38,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **Liquidation margin** | The spread liquidators realize when seized pINF (taken at 8% discount) is sold/receives at market price. A liquidator income. |
 | **Automation Premium (buffer spread)** | The `+spread` markup over market, tested at every value (grid search) to find the best setting, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
 | **Curve premium / discount** | pINF's mint/burn price spread above / below raw INF on Jupiter. |
+| **Release window** | The window over which accrued Borrower Overflow is metered into the reward ledger — 3 days (72 h) in peacetime; a literal freeze (0 release) during triage (`W_Total > 0`). See Two-Tiered Static Floor (§6.5). |
 
 ## Allocation states
 
@@ -63,6 +64,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `LW` | Loyalty Weight = duration-locked counter of Solana slots the vault has stayed open. |
 | `W_Total` | Total Crisis Weight = `D_psm + D_sp + D_red`. |
 | `I_G` | Global Reward Index (lazy distribution ledger). |
+| `B_ovf` | Pending Borrower Overflow — surplus earmarked for borrowers but not yet released by the Two-Tiered Static Floor pacing (§6.5). |
 | `P_INF` | INF price used in `R_psm` calculation. |
 | `Q_psm` | Quantity of pINF held in the PSM Reserve. |
 | `S_psm` | Stablecoin supply minted through the PSM (upper-peg Direct Minting Window). |

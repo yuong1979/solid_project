@@ -50,6 +50,11 @@ class SovereignCDPSimulator:
         self.k_sp = sims.get("k_sp", 0.25)
         self.k_red = sims.get("k_red", 0.20)
 
+        self.release_window_peacetime_hours = consts.get(
+            "release_window_peacetime_hours", 72
+        )
+        self.release_window_alert_hours = consts.get("release_window_alert_hours", 336)
+
         self.sol_price = sims["starting_sol_price"]
         self.vault_debt = sims["starting_vault_debt"]
         self.psm_debt = sims["starting_psm_debt"]
@@ -58,6 +63,7 @@ class SovereignCDPSimulator:
         self.psm_reserve_inf = sims["starting_psm_reserve_inf"]
 
         self.borrower_overflow_distributed = 0.0
+        self.pending_overflow = 0.0
         self.system_insolvent = False
         self.liquidation_queue = []
 
@@ -103,15 +109,26 @@ class SovereignCDPSimulator:
                 "share_sp": share_sp,
                 "share_red": share_red,
                 "borrower_overflow": 0.0,
+                "borrower_overflow_released": 0.0,
+                "pending_overflow": self.pending_overflow,
+                "release_window_hours": self.release_window_alert_hours,
+                "release_frozen": True,
             }
-        self.borrower_overflow_distributed += hourly_revenue
+        self.pending_overflow += hourly_revenue
+        released = self.pending_overflow / self.release_window_peacetime_hours
+        self.pending_overflow -= released
+        self.borrower_overflow_distributed += released
         return {
             "w_total": 0.0,
             "path": "peacetime",
             "share_psm": 0.0,
             "share_sp": 0.0,
             "share_red": 0.0,
-            "borrower_overflow": hourly_revenue,
+            "borrower_overflow": released,
+            "borrower_overflow_released": released,
+            "pending_overflow": self.pending_overflow,
+            "release_window_hours": self.release_window_peacetime_hours,
+            "release_frozen": False,
         }
 
     def process_pending_liquidations(self, current_step):
@@ -167,6 +184,9 @@ class SovereignCDPSimulator:
             "w_total": round(w_total, 4),
             "path": crank_result["path"],
             "borrower_overflow_step": round(crank_result["borrower_overflow"], 2),
+            "pending_overflow": round(crank_result["pending_overflow"], 2),
+            "release_window_hours": crank_result["release_window_hours"],
+            "release_frozen": 1 if crank_result["release_frozen"] else 0,
             "circuit_breaker_active": 1
             if w_total > self.circuit_breaker_threshold
             else 0,
@@ -318,6 +338,10 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         "final_r_psm": history[-1]["r_psm"],
         "final_s_ratio": history[-1]["s_ratio"],
         "borrower_overflow_total": borrower_overflow_total,
+        "pending_overflow_final": round(sim.pending_overflow, 2),
+        "release_freeze_ever_active": 1
+        if any(h["release_frozen"] for h in history)
+        else 0,
         "net_effective_rate": round(
             gross_rate
             - (

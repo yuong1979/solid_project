@@ -21,7 +21,7 @@ Raw INF → [Bonding Curve] → pINF → [CDP Vault] → Stablecoin ($1.00)
 | **PSM Reserve** | Upper-peg (> $1.00) defense — backs arbitrage-minted stablecoins (see PSM below) |
 | **Redemption Reserve** | Lower-peg (< $1.00) Tier 1 defense — pays redemptions; borrower collateral untouched |
 | **Stability Pool** | Tier 2 liquidation backstop — clears bad vault debt |
-| **Borrower Overflow** | The self-paying reward loop — erodes borrower debt (`Debt × RHS × LW`) |
+| **Borrower Overflow** | The self-paying reward loop — erodes borrower debt (`Debt × RHS × LW`). Released on a paced window (3 days peacetime / frozen in alert, §6.5) — not dumped instantly |
 
 ---
 
@@ -61,6 +61,9 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
                           │ BORROWER    │  debt erosion ∝ Debt × RHS × LW
                           │ OVERFLOW    │  (peacetime only)
                           └─────────────┘
+                            ↑ paced release (§6.5):
+                            peacetime 3-day trickle /
+                            frozen while W_Total > 0
 ```
 > **INVARIANT FRAMEWORK.** This is the fixed model — revenue sources R1–R3 feed the Treasury, the SYR routes each hourly Crank to the four pools, and the three defensive pools are drained by the crisis (PSM de-peg, liquidations, redemptions). R4/R5 are documented but not yet modeled (deferred). **This diagram and the R1–R3 revenue structure change only if the model itself changes** — not during parameter tuning. Any experiment that seems to demand a change here is a *framework finding*, to be logged (OPTIMIZATION-LOG.md) and confirmed before actor-changing the model.
 
@@ -80,8 +83,8 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
 
 | Condition (`W_Total`) | Revenue split | α exponent | Destination |
 |---|---|---|---|
-| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × RHS × LW`) |
-| **Path B** — `W_Total > 0` (any pool below ceiling) | Pro-rata `D_x / W_Total` | `D_psm` α=1 · `D_sp` α=2 · `D_red` α=1 | PSM Reserve · Stability Pool · Redemption Reserve · **Borrower Overflow = 0** |
+| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × RHS × LW`), paced over a 3-day release window (§6.5) |
+| **Path B** — `W_Total > 0` (any pool below ceiling) | Pro-rata `D_x / W_Total` | `D_psm` α=1 · `D_sp` α=2 · `D_red` α=1 | PSM Reserve · Stability Pool · Redemption Reserve · **Borrower Overflow = 0** (and its release is frozen — §6.5) |
 
 Deficit weights: `D_psm = max(0, 1−R_psm)`, `D_sp = max(0, (K_sp−S_ratio)/K_sp)²`, `D_red = max(0, (C_red−RedemptionReserve)/C_red)`; `W_Total = D_psm + D_sp + D_red`. Full formulas in spec §5.3.
 
@@ -97,4 +100,4 @@ Fully autonomous — no governance. *(Circuit-breaker threshold `W_Total > 0.80`
 
 ## Crank (no Solana cron)
 
-Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +`spread` buffer premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.
+Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +`spread` buffer premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker) and meters Borrower Overflow on its paced release window (3-day trickle in peacetime, freeze in alert — §6.5). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.

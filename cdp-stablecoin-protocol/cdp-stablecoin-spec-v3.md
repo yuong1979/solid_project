@@ -40,6 +40,7 @@
   - 6.2 When it activates — gating (→ §5.3)
   - 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
   - 6.4 Effects — negative net rate & time-to-repayment
+  - 6.5 Release pacing — Two-Tiered Static Floor (peacetime 3d / alert freeze)
 - §7 Automation Premium (+1.50%) & Crank Architecture
   - 7.1 Purpose & budget — funds the hourly crank
   - 7.2 Incentivized open crank (no Solana cron)
@@ -71,6 +72,7 @@ One row per **resolved** decision. Numeric v1 candidates are deliberately exclud
 | Sovereign minting engine | Protocol mints its own dollars; no external USD depositors. | §1 |
 | Protocol Treasury | Single capital-holding account consolidates all protocol revenue; the SYR reads and distributes it each Crank. | §4 |
 | Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × RHS × LW`. | §4, §6 |
+| Paced release (Two-Tiered Static Floor) | Borrower Overflow released over a window, not dumped: 3-day linear trickle in peacetime, literal freeze in alert (`W_Total > 0`). Gated on `W_Total`, not an oracle. | §6.5 |
 | Three-layer collateral | INF → pINF (bonding curve) → CDP vault → stablecoin. | §2 |
 | INF-floor LTV indexing | LTV priced off raw INF floor, never the floating pINF curve price. | §2, §3 |
 | Fixed global rate | One floating global rate; no per-user rates. | §3 |
@@ -211,7 +213,7 @@ loans during stress, rates should rise. Whether one dynamic rule is needed is op
 (Appendix A).
 
 ### 4.1 Revenue capture — all five sources + Operating Buffer
-A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a pass-through in the long run: every Crank drains its full balance into the pro-rata split, so it holds no strategic reserve by design. Allocation of the drained balance: §5.3.
+A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a long-run pass-through: each Crank drains its balance into the pro-rata split, so it holds no strategic reserve by design — **except** the surplus earmarked for Borrower Overflow, which is released gradually, not all at once, per the Two-Tiered Static Floor pacing in §6.5. Allocation of the drained balance: §5.3.
 
 > **Modeled revenue (R1–R3, per the simulator):** the current simulation models three always-on sources — R1 INF staking yield, R2 pINF curve swap fees (`volume × 0.3%`), R3 recycled vault interest (`debt × (market_rate + spread)`). The Automation Premium/`spread` is swept as an optimization knob and doubles as the crisis buffer that tops up R1+R2 during rapid pool drawdowns; idle buffer overflows back to borrowers. R4 (50% PSM entry fees) and the separate R5 accounting are deferred (documented, not modeled).
 
@@ -280,7 +282,7 @@ The three deficits add up into one system-wide stress score. It stays at 0 while
 
 | Path | When it applies | Where revenue goes |
 |---|---|---|
-| **A. Peacetime** | `W_Total = 0` — every pool at/above ceiling | 100% → **Borrower Overflow** (self-paying loop at peak capacity; the only state in which borrower rewards are active) |
+| **A. Peacetime** | `W_Total = 0` — every pool at/above ceiling | 100% → **Borrower Overflow** (self-paying loop at peak capacity; the only state in which borrower rewards are active) — released to borrowers gradually over the peacetime release window, not all at once (§6.5) |
 | **B. Triage** | `W_Total > 0` — at least one pool below ceiling | **Pro-rata** across the endangered pools; Borrower Overflow = **0%** (frozen) |
 
 In Triage the revenue split is:
@@ -442,10 +444,10 @@ Anyone holding stablecoins in the Stability Pool — outside liquidity providers
 ## 6. Borrower Overflow — the Reward Tail
 
 ### 6.1 What it is — the self-paying loop (Path A)
-Borrower Overflow is the reward arm of the allocation engine — Path A of §5.3. In peacetime, once every pool is at ceiling, the true surplus of protocol revenue overflows to borrowers as the self-paying loop: revenue is directed back at the borrowers' own debt.
+Borrower Overflow is the reward arm of the allocation engine — Path A of §5.3. In peacetime, once every pool is at ceiling, the true surplus of protocol revenue overflows toward borrowers as the self-paying loop: revenue is directed back at the borrowers' own debt. The surplus is **released over a window, not paid out instantly** — see §6.5 for the pacing rule that guards both peacetime benefit and crisis-defense.
 
 ### 6.2 When it activates — gating (→ §5.3)
-Fully governed by the deficit-weighted allocator in §5.3: Borrower Overflow is active only when `W_Total = 0` (all four pools at/above ceiling). Any deficit (`W_Total > 0`) freezes it to 0% and splits revenue across the endangered pools until they heal — see Path A/B in §5.3.
+Fully governed by the deficit-weighted allocator in §5.3: Borrower Overflow is active only when `W_Total = 0` (all four pools at/above ceiling). Any deficit (`W_Total > 0`) freezes it to 0% and splits revenue across the endangered pools until they heal — see Path A/B in §5.3. In addition, the **release** of already-earned surplus also freezes during triage: even surplus accrued earlier stops flowing to borrowers until `W_Total` returns to zero (the Two-Tiered Static Floor, §6.5).
 
 ### 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
 In peacetime, released capital distributes via a single combined weight per vault:
@@ -500,6 +502,23 @@ commitment:
 - Peacetime overflow offsets the nominal rate → a **Net Effective Rate** and implicit time-to-repayment clock per vault. On healthy, long-tenured vaults the net rate goes **negative** and principal shrinks automatically.
 - A vault breaching the max LTV ceiling (independent of SYR state) triggers Stability Pool liquidation (§5.6).
 
+### 6.5 Release pacing — Two-Tiered Static Floor
+
+Borrower Overflow is released **gradually**, never dumped all at once. The whole self-paying loop is a *rolling stream based on timestamps*: the protocol tracks how much surplus is earmarked for borrowers but not yet released (`B_ovf`, on the shared Protocol Global State account — §7.5), and meters a fraction of it into the reward ledger each crank.
+
+**Two-tiered state switch (binary), gated on the existing system-health metric `W_Total`** — no new health metric, no oracles:
+
+| State | Condition (`W_Total`) | Release behavior |
+|---|---|---|
+| 🟢 **Peacetime** | `W_Total = 0` (all pools at/above ceiling) | Release `B_ovf ÷ release_window_peacetime` (72 h = 3 days) per crank — a smooth linear trickle, low capital drag |
+| 🔴 **Alert** | `W_Total > 0` (any pool below ceiling) | **Literal freeze** — release drops to **0**. Surplus continues to accrue into `B_ovf`, but nothing flows to borrowers until triage clears |
+
+**Lazy evaluation** (mirrors §7.4): the release is computed only when the crank runs and applied only when a user interacts with their vault. No per-vault loops, no user-facing claims — constant O(1) work per crank and per user tx.
+
+**Catch-up on recovery:** while the tap is frozen, `B_ovf` keeps growing (surplus still accrues into the pending balance), so when `W_Total` returns to zero the pending pool is larger and resumes trickling at the peacetime rate — recovery of unreleased surplus is automatic, no special accounting.
+
+> **Why a paced release.** Two independent clocks (the thesis in Component A): revenue refills continuously, but market shocks arrive suddenly. If all accrued surplus were dumped the instant a pool crosses its ceiling, a fragile recovering system could face a sudden outflow right when its defenses are weakest. A slow, metered release — and a hard freeze in triage — keeps borrowers rewarded in peacetime while never letting a reward tail outpace the treasury's defensive resilience. *(Both window values 72 h / freeze are fixed v1 constants, not swept parameters.)*
+
 ---
 
 ## 7. Automation Premium (+1.50%) & Crank Architecture
@@ -523,7 +542,7 @@ Each hourly Crank turn executes the SYR's full allocation cycle: reads all oracl
 ### 7.4 Lazy Global Reward Index
 Looping thousands of vaults every hour to distribute tokens would break Solana's transaction size and compute budget. Instead a lazy distribution ledger (MasterChef-style):
 - The protocol maintains a single global state variable: the **Global Reward Index (`I_G`)**.
-- When the hourly crank runs, it calculates total Borrower Overflow for the hour (zero in triage; full revenue in peacetime — §6.2) and adds it to `I_G` (weighted by combined `Debt × RHS × LW` distribution).
+- When the hourly crank runs, it calculates the **released** Borrower Overflow for the hour (the metered fraction of `B_ovf` per §6.5 — zero in triage, the linear trickle in peacetime) and adds it to `I_G` (weighted by combined `Debt × RHS × LW` distribution).
 - Individual vaults are untouched by the crank. Each vault stores its own `last_applied_index`.
 - When a user interacts with their vault (deposit, borrow, repay), the program calculates accrued rewards in that single slot: `pending = (I_G − vault.last_applied_index) × vault.weight`, applies the debt erosion, and updates the vault's index. The user pays the minor compute fee only when actively using the protocol.
 
