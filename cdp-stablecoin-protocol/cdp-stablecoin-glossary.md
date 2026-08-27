@@ -1,6 +1,6 @@
 # CDP Stablecoin — Glossary & Naming Conventions
 
-Single source of truth for the English terms and symbols used across `cdp-stablecoin-spec-v2.md`, `cdp-stablecoin-overview.md`, and the simulator reference files. One canonical term per concept.
+Single source of truth for the English terms and symbols used across `cdp-stablecoin-spec-v3.md`, `cdp-stablecoin-overview.md`, and the simulator reference files. One canonical term per concept.
 
 ---
 

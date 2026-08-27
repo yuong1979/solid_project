@@ -2,7 +2,7 @@
 """CDP Stablecoin pro-rata deficit-weighted simulator + grid-search orchestrator.
 
 Faithful implementation of the Sovereign Yield Router (SYR) allocation model
-described in cdp-stablecoin-spec-v2.md, §5.3 (pro-rata deficit
+described in cdp-stablecoin-spec-v3.md, §5.3 (pro-rata deficit
 weighting) and Appendix D (grid-search framework). Reads parameters from
 config.json in the same directory.
 

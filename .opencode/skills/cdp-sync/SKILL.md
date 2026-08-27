@@ -10,14 +10,14 @@ description: Sync linked docs after a CDP Stablecoin Protocol design change. Wal
 Ask the user which bucket the change falls into, then do the listed steps.
 
 ### 1. Structural (new/renumbered section)
-- Update TOC in `spec-v2.md`
+- Update TOC in `spec-v3.md`
 - Update every `§N` cross-ref in body, decision digest, appendix pointer refs
 - Update `cdp-stablecoin-overview.md`
 - Update `README.md`
 - Update `SYNC.md` map
 
 ### 2. Value change (e.g. K_red 20% → 30%)
-- Every occurrence in `spec-v2.md` body and worked examples
+- Every occurrence in `spec-v3.md` body and worked examples
 - Overview tables
 - Appendix A rows
 - `config.json` + `simulator.py` (code and doc move together)

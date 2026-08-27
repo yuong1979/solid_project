@@ -2,14 +2,14 @@
 
 Pro-rata deficit-weighted simulator + parametric grid-search framework for the
 CDP stablecoin protocol's Sovereign Yield Router (SYR). Implements the model in
-`cdp-stablecoin-spec-v2.md`, §5.3 (allocation math) and Appendix D
+`cdp-stablecoin-spec-v3.md`, §5.3 (allocation math) and Appendix D
 (grid-search framework).
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `cdp-stablecoin-spec-v2.md` | Full design spec (body §1–§7 + Appendices A–D). Appendix D documents the simulation framework. |
+| `cdp-stablecoin-spec-v3.md` | Full design spec (body §1–§7 + Appendices A–D). Appendix D documents the simulation framework. |
 | `cdp-stablecoin-overview.md` | One-page protocol overview. |
 | `simulator.py` | Core `SovereignCDPSimulator` class + grid-search orchestrator + 3 run modes. |
 | `config.json` | Parameter matrix (ranges + defaults) read by `simulator.py`. Edit this to tune the grid. |

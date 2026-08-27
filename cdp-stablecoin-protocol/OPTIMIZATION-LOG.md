@@ -5,7 +5,7 @@ each session (alongside the framework diagram in `cdp-stablecoin-overview.md` an
 `TODO.md`) to know where the tuning stands. One row per experiment.
 
 - **Framework (fixed):** see `cdp-stablecoin-overview.md` diagram — R1–R3 revenue → Treasury → SYR → 4 pools → crisis drains. Changes only if the model changes.
-- **Live repo:** spec `cdp-stablecoin-spec-v2.md` (canonical); mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–G).
+- **Live repo:** spec `cdp-stablecoin-spec-v3.md` (canonical); mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–G).
 
 ## Current recommended parameter sheet
 

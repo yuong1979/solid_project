@@ -1,6 +1,6 @@
 # CDP Stablecoin — Protocol Overview
 
-*A one-page reference. Full design in `cdp-stablecoin-spec-v2.md`. Terminology in `cdp-stablecoin-glossary.md`.*
+*A one-page reference. Full design in `cdp-stablecoin-spec-v3.md`. Terminology in `cdp-stablecoin-glossary.md`.*
 
 **What it is**
 A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors). Revenue (R1–R3: staking yield + curve swap fees + recycled vault interest) feeds the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain — which in peacetime recycles the surplus to borrowers so loans are **self-paying**: the net effective rate goes negative and principal shrinks automatically. A swept **buffer/spread** markup (the +~1.50% "Automation Premium" in §7) tops up total revenue when swap fees + staking yield alone would not cover a rapid pool-drain event; when that buffer is idle it returns to borrowers via the overflow loop.

@@ -19,7 +19,7 @@ Last updated: 2026-08-23 (locked revenue/rate/overflow model; Phase 5, 6 added)
 
 ## Phase 1 — Bug fix: §5.3 α=2 prose (DONE 2026-08-23)
 
-- [x] Reworded `cdp-stablecoin-spec-v2.md` §5.3 rationale (line ~239) + worked-example narration (line ~282) + App C.7 (line ~548): squaring now correctly described as *soft-throttling* the Stability Pool (x² ≤ x → deficit 0.4→0.16, share 66.7%→44.4%, money shifts to Redemption $5,556 vs SP $4,444) instead of "dominating."
+- [x] Reworded `cdp-stablecoin-spec-v3.md` §5.3 rationale (line ~239) + worked-example narration (line ~282) + App C.7 (line ~548): squaring now correctly described as *soft-throttling* the Stability Pool (x² ≤ x → deficit 0.4→0.16, share 66.7%→44.4%, money shifts to Redemption $5,556 vs SP $4,444) instead of "dominating."
 - [x] Ran `python3 cdp-stablecoin-protocol/sync_check.py` — gate green (0 errors; 5 pre-existing TOC/pointer warnings unrelated). No mirror changes needed (overview/glossary already factual on α).
 
 **Result:** α=2 kept; the sweep (old Phase 3) still decides whether SP should be throttled or prioritized.
@@ -57,7 +57,7 @@ Last updated: 2026-08-23 (locked revenue/rate/overflow model; Phase 5, 6 added)
 
 - [ ] Recalc §5.3 worked example with winning parameters from the sweep.
 - [ ] Update Appendix A #15 (record sweep results), decision digest, and glossary/overview/README mirrors; run sync_check gate.
-- [ ] Apply readability devices to `cdp-stablecoin-spec-v2.md` — plain-English formula word-readings (validated device: "R_psm = Price of INF × Quantity held ÷ Supply printed"), symbol cheat-sheet table, abbreviation decoder (R=Ratio, Q=Quantity, S=Supply, P=Price, C=Ceiling, K=Coefficient), uniform deficit template, `W_Total` intuition line, unit/`∈ [0,1]` tags for percentages.
+- [ ] Apply readability devices to `cdp-stablecoin-spec-v3.md` — plain-English formula word-readings (validated device: "R_psm = Price of INF × Quantity held ÷ Supply printed"), symbol cheat-sheet table, abbreviation decoder (R=Ratio, Q=Quantity, S=Supply, P=Price, C=Ceiling, K=Coefficient), uniform deficit template, `W_Total` intuition line, unit/`∈ [0,1]` tags for percentages.
 - [ ] Manual math review of the final spec — with the Phase 2 guard installed, sync passing means evaluating the spec alone covers every mirror; correctness review is the human judgment step.
 
 **Continue-from:** devices were *validated on-screen* in the tutorial (word-readings + rule + concrete example). Naming complaints logged: C/K/D/S/Q reading unclear, `D_non-PSM` should be `Debt_`-prefixed, `_psm/_sp/_red` suffixes ambiguous vs "debt," percentages lack unit tags. Abbreviation-decoder request came from the user mid-read.
@@ -113,4 +113,4 @@ A **framework** correction (not a knob), then re-run the sweep.
 
 - Walkthrough method that clicks for the user: plain-English formula reading + one-line rule + pretend-numbers example + "when does x = y" trigger context. Symbols overwhelm; abbreviations must be decoded (R=Ratio, not Reserve).
 - Bug: §5.3 rationale "squaring dominates" is false (x² ≤ x). Decision made: fix prose now (approved path).
-- Docs: spec `cdp-stablecoin-protocol/cdp-stablecoin-spec-v2.md` is canonical; mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–G). Do not run `anchor build`/`anchor test`. Use `python3` in Bash, not `python`.
+- Docs: spec `cdp-stablecoin-protocol/cdp-stablecoin-spec-v3.md` is canonical; mirrors = overview, glossary, README, simulator.py, config.json; gate = `sync_check.py` (A–G). Do not run `anchor build`/`anchor test`. Use `python3` in Bash, not `python`.

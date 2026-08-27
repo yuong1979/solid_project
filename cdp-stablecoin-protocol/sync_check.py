@@ -18,7 +18,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 errors = []
 warnings = []
 
-spec_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-spec-v2.md")
+spec_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-spec-v3.md")
 overview_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-overview.md")
 glossary_path = os.path.join(SCRIPT_DIR, "cdp-stablecoin-glossary.md")
 readme_path = os.path.join(SCRIPT_DIR, "README.md")
@@ -122,7 +122,7 @@ def check_refs_in_text(text, label):
                 errors.append(f"A {label}:{i} — §{ref} has no matching appendix header")
 
 
-check_refs_in_text(spec_text, "cdp-stablecoin-spec-v2.md")
+check_refs_in_text(spec_text, "cdp-stablecoin-spec-v3.md")
 check_refs_in_text(overview_text, "cdp-stablecoin-overview.md")
 check_refs_in_text(readme_text, "README.md")
 
@@ -154,7 +154,7 @@ for i, line in enumerate(spec_lines, 1):
 for num in body_pointers:
     if num not in appendix_a_rows:
         errors.append(
-            f"B cdp-stablecoin-spec-v2.md:{find_line(spec_text, f'App A #{num}')} — App A #{num} references non-existent Appendix A row"
+            f"B cdp-stablecoin-spec-v3.md:{find_line(spec_text, f'App A #{num}')} — App A #{num} references non-existent Appendix A row"
         )
 
 for num, info in appendix_a_rows.items():
@@ -163,7 +163,7 @@ for num, info in appendix_a_rows.items():
         if count == 0:
             st = info["status"]
             warnings.append(
-                f"B cdp-stablecoin-spec-v2.md (Appendix A row {num}) — Row #{num} status={st} but has no inline pointers from body"
+                f"B cdp-stablecoin-spec-v3.md (Appendix A row {num}) — Row #{num} status={st} but has no inline pointers from body"
             )
 
 # ===== CHECK C: TOC <-> headers =====
@@ -186,27 +186,27 @@ for i, line in enumerate(spec_lines, 1):
             ref = f"{m.group(1)}.{m.group(2)}"
             if ref not in subsection_headers and ref not in section_headers:
                 warnings.append(
-                    f"C cdp-stablecoin-spec-v2.md:{i} — TOC entry §{ref} has no matching header"
+                    f"C cdp-stablecoin-spec-v3.md:{i} — TOC entry §{ref} has no matching header"
                 )
         else:
             ref = m.group(1)
             if ref not in section_headers:
                 warnings.append(
-                    f"C cdp-stablecoin-spec-v2.md:{i} — TOC entry §{ref} has no matching header"
+                    f"C cdp-stablecoin-spec-v3.md:{i} — TOC entry §{ref} has no matching header"
                 )
     m = re.search(r"(\d+)\.(\d+)\s", stripped)
     if m and "§" not in stripped:
         ref = f"{m.group(1)}.{m.group(2)}"
         if ref not in subsection_headers:
             warnings.append(
-                f"C cdp-stablecoin-spec-v2.md:{i} — TOC entry {ref} has no matching header"
+                f"C cdp-stablecoin-spec-v3.md:{i} — TOC entry {ref} has no matching header"
             )
     am = re.search(r"Appendix ([A-D])", stripped)
     if am:
         let = am.group(1)
         if let not in appendix_headers:
             warnings.append(
-                f"C cdp-stablecoin-spec-v2.md:{i} — TOC entry Appendix {let} has no matching header"
+                f"C cdp-stablecoin-spec-v3.md:{i} — TOC entry Appendix {let} has no matching header"
             )
 
 # ===== CHECK D: Glossary coverage (both directions) =====
@@ -243,7 +243,7 @@ glossary_symbols_set = set()
 for _, sym in glossary_symbol_rows:
     glossary_symbols_set.add(sym)
 
-# Used-but-undef: symbol appears in spec-v2/overview but no glossary Symbol row
+# Used-but-undef: symbol appears in spec-v3/overview but no glossary Symbol row
 for sym in symbols_to_check:
     in_spec_or_overview = (
         re.search(re.escape(sym), spec_text) is not None
@@ -252,7 +252,7 @@ for sym in symbols_to_check:
     if in_spec_or_overview and sym not in glossary_symbols_set:
         errors.append(f"D {sym} — used in spec/overview but has no glossary Symbol row")
 
-# Dead term: glossary row whose symbol/text appears nowhere in spec-v2 or overview
+# Dead term: glossary row whose symbol/text appears nowhere in spec-v3 or overview
 for line_num, sym in glossary_symbol_rows:
     appears = (
         re.search(re.escape(sym), spec_text) is not None
@@ -283,7 +283,7 @@ sentinels = [
 for pattern, description in sentinels:
     if not re.search(pattern, spec_text):
         errors.append(
-            f"E cdp-stablecoin-spec-v2.md — sentinel not found: {description} ({pattern})"
+            f"E cdp-stablecoin-spec-v3.md — sentinel not found: {description} ({pattern})"
         )
 
 # Cross-check config.json

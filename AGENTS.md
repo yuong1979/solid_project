@@ -35,7 +35,7 @@ Design simulation for a CDP stablecoin protocol on Solana with Sovereign Yield R
 ### File map
 | File | What it is |
 |---|---|
-| `cdp-stablecoin-spec-v2.md` | Full canonical design: body (§1–7) + appendices (A–D). §5.3 has the deficit-weight allocation engine. Appendix D has the simulation framework. |
+| `cdp-stablecoin-spec-v3.md` | Full canonical design: body (§1–7) + appendices (A–D). §5.3 has the deficit-weight allocation engine. Appendix D has the simulation framework. |
 | `cdp-stablecoin-overview.md` | One-page protocol overview |
 | `cdp-stablecoin-glossary.md` | Term definitions + Symbol table |
 | `sync_check.py` | Linked-doc consistency verifier (7 checks A–G) |
@@ -55,7 +55,7 @@ Before any CDP tuning or doc work, read **all three** in order:
 Then state: *model intact / last decision / where we are.* Any experiment that seems to demand a change to the R1–R3 / pools / drains structure is a **framework finding** — log it in OPTIMIZATION-LOG.md and confirm with the user before changing the model, rather than treating it as a tuning knob.
 
 ### Linked-document sync rule (MANDATORY)
-- **Canonical design:** `cdp-stablecoin-spec-v2.md`
+- **Canonical design:** `cdp-stablecoin-spec-v3.md`
 - **Mirrors:** `cdp-stablecoin-overview.md`, `cdp-stablecoin-glossary.md`, `README.md`, `simulator.py`, `config.json`
 - **Deprecated files removed** — no deprecated docs remain
 

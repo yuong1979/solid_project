@@ -1,5 +1,5 @@
 {
-  "description": "Parameter matrix + defaults for the CDP Stablecoin SovereignCDPSimulator grid search. Rationale for each range is documented in cdp-stablecoin-spec-v2.md, Appendix D (Modeling & Simulation Framework). simulator.py reads this file.",
+  "description": "Parameter matrix + defaults for the CDP Stablecoin SovereignCDPSimulator grid search. Rationale for each range is documented in cdp-stablecoin-spec-v3.md, Appendix D (Modeling & Simulation Framework). simulator.py reads this file.",
   "protocol_constants": {
     "alpha_sp": 2,
     "alpha_linear": 1,

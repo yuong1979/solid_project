@@ -1,8 +1,8 @@
-# CDP Stablecoin — Protocol Specification (v2)
+# CDP Stablecoin — Protocol Specification (v3)
 
 > A CDP stablecoin on Solana built on a Liquity V2 base layer with Sanctum INF productive collateral and a walled-garden pINF bonding curve. Core thesis: a **sovereign minting monopoly** — the protocol mints its own dollars, so interest recycles back to the borrower base via the **Sovereign Yield Router (SYR)** during peacetime, making loans self-paying. One-page overview in `cdp-stablecoin-overview.md`.
 
-**Status:** Working model (v2 draft). Body sections cover the decided mechanics; on-demand reference lives in Appendices A–D. Open items are listed inline as `(TBD — App A #N)` and consolidated in **Appendix A**. Terminology is defined centrally in `cdp-stablecoin-glossary.md`.
+**Status:** Working model (v3 draft). Structured around a **three-component model** (Defense / Revenue / Overflow) — see §4.0. Body sections cover the decided mechanics; on-demand reference lives in Appendices A–D. Open items are listed inline as `(TBD — App A #N)` and consolidated in **Appendix A**. Terminology is defined centrally in `cdp-stablecoin-glossary.md`.
 
 ## Table of Contents
 
@@ -25,16 +25,17 @@
   - 3.2 Candidate rate mechanisms (A / B / C)
   - 3.3 Oracle manipulation defense — TWAR
   - 3.4 Final LTV rule (incl. INF-floor LTV indexing — full rule)
-- §4 Protocol Treasury & Revenue
+- §4 Protocol Treasury, Revenue & the Three-Component Model
+  - 4.0 How the model is organized — Defense / Revenue / Overflow (sequencing & feedback)
   - 4.1 Revenue capture — all five sources + Operating Buffer
-- §5 Peg Crisis, Liquidity Defense & Allocation
+- §5 Peg Crisis, Liquidity Defense & Allocation *(Component A — Expense / Defense; details for §4 A)*
   - 5.1 The four defensive pools (what exists)
   - 5.2 The stress fronts & borrower-collateral isolation
   - 5.3 The decision engine — deficits, W_Total, Path A/B
   - 5.4 Redemption Reserve (lower-peg, Tier 1)
   - 5.5 PSM Reserve (upper-peg, Tier 1)
   - 5.6 Stability Pool (vault insolvency, Tier 2)
-- §6 Borrower Overflow — the Reward Tail
+- §6 Borrower Overflow — the Reward Tail *(Component C — Overflow; details for §4 C)*
   - 6.1 What it is — the self-paying loop (Path A)
   - 6.2 When it activates — gating (→ §5.3)
   - 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
@@ -176,9 +177,38 @@ If Option A is chosen, a raw live feed is a flash-loan vector: an attacker could
 
 ---
 
-## 4. Protocol Treasury & Revenue
+## 4. Protocol Treasury, Revenue & the Three-Component Model
 
 All protocol revenue is captured into a single **Protocol Treasury** — the capital-holding account. The **Sovereign Yield Router (SYR)** is the allocation engine beside it: each hourly Crank it reads the Treasury plus system state (PSM solvency, Stability-Pool safety ratio, peg price, total debt) and directs that revenue across the four pools. The SYR holds no capital — defensive funds physically live in the pools or the Treasury.
+
+### 4.0 How the Three-Component Model is organized — Defense / Revenue / Overflow
+
+The protocol is deliberately split into **three components** so they can be modelled,
+sized and debated independently — in order of risk, with a feedback loop tying the
+first two together.
+
+| Component | Questions it answers | Described in | Priority |
+|---|---|---|---|
+| **A. Expense / Defense** | How much reserve must the treasury + three pools hold to survive market volatility? | §5 (pools, deficits, W_Total) | Most critical — model first |
+| **B. Revenue** | Given the reserve target from A, what must the protocol charge (interest spread, swap fee) to fill and hold it? | §4 | Second — depends on A, feeds back to A |
+| **C. Overflow / Redistribution** | After A and B are met, how does the surplus return to borrowers? What KPI sets each borrower's share? | §6 | Least critical — may be deferred |
+
+**Model them in sequence.** This is a reverse-engineering workflow: you cannot know
+what to charge (B) until you know what you must hold (A), and you cannot know what to
+return (C) until B confirms a surplus exists. Through the one simulator, the stages
+mean reading different outputs:
+
+- **Phase 1 — Defense sizing (A):** sweep reserve %, read `max_w_total` and pool
+  floors. At what reserve % does the protocol survive the worst modelled crisis?
+- **Phase 2 — Revenue fitting (B):** with the reserve fixed from Phase 1, find what
+  interest rate / spread fills it. If impossible → raise rates or shrink reserve →
+  re-run Phase 1. (Feedback loop.)
+- **Phase 3 — Overflow design (C):** read overflow amounts + distribution fairness;
+  decide whether overflow is modeled at all for v1.
+
+**The reserve % may need to be dynamic**, not fixed: if revenue cannot protect current
+loans during stress, rates should rise. Whether one dynamic rule is needed is open
+(Appendix A).
 
 ### 4.1 Revenue capture — all five sources + Operating Buffer
 A single capital-holding account that consolidates **all** protocol revenue: INF staking yield, pINF curve swap fees, recycled vault interest, 50% of upper-peg PSM entry fees (§5.5), and Automation Premium excess (§7). It physically holds earnings between collection and the next Crank's distribution. The Automation Premium **Protocol Operating Buffer** lives inside it as a ring-fenced sub-account — only the excess beyond actual crank costs rejoins general revenue. The Treasury is a pass-through in the long run: every Crank drains its full balance into the pro-rata split, so it holds no strategic reserve by design. Allocation of the drained balance: §5.3.
@@ -442,6 +472,29 @@ A duration-locked counter of slots the vault has remained open. *(TBD — Loyalt
 | Newcomer + high-LTV | Lowest |
 
 Distribution is proportional to `Debt × RHS × LW`, so position size scales the absolute share without changing per-dollar treatment. Settles through the **Lazy Global Reward Index** (§7.4).
+
+**Candidates for the overflow KPI — NOT yet decided.** Because Component C is the
+lowest priority (the protocol operates in v1 without optimizing overflow), the metric
+that sets each borrower's share is open. Two candidate framings are documented without
+commitment:
+
+1. **Proportional contribution (the leading alternative).** Distribute the overflow
+   proportionally to what each vault has actually contributed to the protocol over its
+   lifetime (e.g. total interest paid × time held). This rewards the borrowers who
+   funded the defense reserve, and avoids the inter-generational unfairness where early
+   borrowers build a reserve they may never personally draw on. The more a borrower
+   paid into the system, the larger their claim on the surplus.
+
+2. **Debt × RHS × LW — with a note that `RHS` may be dropped.** The `RHS` term (Risk
+   Health Score) rewards low-LTV vaults with a larger share. But `RHS` benefits are
+   questionable: a vault that is liquidated is gone and receives no overflow anyway, so
+   actively weighting only the surviving, healthy vaults by their health adds
+   computation for little differentiation. `RHS` may be unnecessary and could be
+   removed to simplify the weight to `Debt × LW` (or applied on a contribution basis).
+   This is candidate-to-drop, not a decision made here.
+
+   *(Open: the overflow KPI — contribution-based vs `Debt × LW` vs retaining `RHS` —
+   is unresolved, deferred to Component C work.)*
 
 ### 6.4 Effects — negative net rate & time-to-repayment
 - Peacetime overflow offsets the nominal rate → a **Net Effective Rate** and implicit time-to-repayment clock per vault. On healthy, long-tenured vaults the net rate goes **negative** and principal shrinks automatically.
