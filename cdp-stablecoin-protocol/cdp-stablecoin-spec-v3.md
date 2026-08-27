@@ -38,7 +38,7 @@
 - §6 Borrower Overflow — the Reward Tail *(Component C — Overflow; details for §4 C)*
   - 6.1 What it is — the self-paying loop (Path A)
   - 6.2 When it activates — gating (→ §5.3)
-  - 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
+  - 6.3 Distribution weight — Dollar-Days of Debt (`Debt × maturity_factor`)
   - 6.4 Effects — negative net rate & time-to-repayment
   - 6.5 Release pacing — Two-Tiered Static Floor (peacetime 3d / alert freeze)
 - §7 Automation Premium (+1.50%) & Crank Architecture
@@ -71,7 +71,7 @@ One row per **resolved** decision. Numeric v1 candidates are deliberately exclud
 |---|---|---|
 | Sovereign minting engine | Protocol mints its own dollars; no external USD depositors. | §1 |
 | Protocol Treasury | Single capital-holding account consolidates all protocol revenue; the SYR reads and distributes it each Crank. | §4 |
-| Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × RHS × LW`. | §4, §6 |
+| Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × maturity_factor` (Dollar-Days of Debt). | §4, §6 |
 | Paced release (Two-Tiered Static Floor) | Borrower Overflow released over a window, not dumped: 3-day linear trickle in peacetime, literal freeze in alert (`W_Total > 0`). Gated on `W_Total`, not an oracle. | §6.5 |
 | Three-layer collateral | INF → pINF (bonding curve) → CDP vault → stablecoin. | §2 |
 | INF-floor LTV indexing | LTV priced off raw INF floor, never the floating pINF curve price. | §2, §3 |
@@ -449,54 +449,60 @@ Borrower Overflow is the reward arm of the allocation engine — Path A of §5.3
 ### 6.2 When it activates — gating (→ §5.3)
 Fully governed by the deficit-weighted allocator in §5.3: Borrower Overflow is active only when `W_Total = 0` (all four pools at/above ceiling). Any deficit (`W_Total > 0`) freezes it to 0% and splits revenue across the endangered pools until they heal — see Path A/B in §5.3. In addition, the **release** of already-earned surplus also freezes during triage: even surplus accrued earlier stops flowing to borrowers until `W_Total` returns to zero (the Two-Tiered Static Floor, §6.5).
 
-### 6.3 Distribution weight — `Debt × RHS × LW` (RHS + LW here)
-In peacetime, released capital distributes via a single combined weight per vault:
+### 6.3 Distribution weight — Dollar-Days of Debt (`Debt × maturity_factor`)
+In peacetime, released capital distributes via a single combined weight per vault,
+measured in **Dollar-Days of Debt** — the size of the debt multiplied by how long it
+has been held:
 
 ```
-Vault share ∝ Debt × RHS × LW
+Vault share ∝ Debt × maturity_factor
+                     ↑ Dollar-Days of Debt (Sybil-proof by construction)
 ```
 
-**RHS (Risk Health Score)**
+**maturity_factor (the metric that sets a borrower's share)**
 ```
-RHS = max(0, 1 − VaultLTV / MaxLTVCeiling)
+maturity_factor = clamp( hours_active / 336, 0, 1 )     (0 at day 1 → 1 at day 14)
 ```
-- Low-LTV vaults → high RHS → larger per-dollar share of Borrower Overflow.
-- High-LTV vaults → low RHS → little to no overflow; debt stagnates and carries liquidation risk (breaching the 90% ceiling → Stability Pool, §5.6).
+- Scales linearly from **0% at day 1** to **100% at day 14** of an active, healthy loan.
+- **Anti-mercenary:** short-term capital and flash-loan borrowers earn little to no
+  overflow until they hold a healthy loan for two weeks.
+- **Anti-Sybil / anti-wash-borrowing:** the weight is a function of **dollars × time**,
+  not account count. Splitting capital across thousands of fake accounts yields zero
+  mathematical advantage, and Solana's per-account rent makes it worse than useless.
 
-**LW (Loyalty Weight)**
-A duration-locked counter of slots the vault has remained open. *(TBD — Loyalty Weight duration-clock on partial paydown — App A #3.)*
+**Why Debt × maturity_factor (final KPI decision).** This settles the earlier open
+`Debt × RHS × LW` sketch:
+- **RHS (Risk Health Score) dropped.** A low-LTV vault earns a larger per-dollar share;
+  but a vault that survives is not one that needs subsidising — vaults that are
+  liquidated are gone and receive no overflow anyway. Actively weighting only the
+  healthy survivors' health adds compute for little differentiation, and the maturity
+  term already rewards the responsible borrower more simply.
 
-| User profile | Overflow share |
+**App A #3 — Loyalty Weight resolved.** The old duration-locked counter is replaced by
+`maturity_factor`, which accumulates linearly to 100% over 14 days. The open question —
+does a partial paydown reset the clock? — is **resolved**: the clock accumulates while
+the loan is healthy and is **not** reset by a partial paydown.
+
+| Profile | Overflow share |
 |---|---|
-| Long-time + low-LTV | Highest |
-| Newcomer + low-LTV | Moderate — safety rewarded, no loyalty dilution yet |
-| Long-time + high-LTV | Moderate — loyalty rewarded, risk penalized |
-| Newcomer + high-LTV | Lowest |
+| Long-held + large debt | Highest — many dollar-days |
+| Long-held + small debt | Moderate |
+| New short-term + any debt | Small — maturity not yet earned |
+| < 14 days | Scales with maturity_factor (0–100%) |
 
-Distribution is proportional to `Debt × RHS × LW`, so position size scales the absolute share without changing per-dollar treatment. Settles through the **Lazy Global Reward Index** (§7.4).
+Position size scales the absolute share without changing the per-dollar treatment.
+Settles through the **Lazy Global Reward Index** (§7.4).
 
-**Candidates for the overflow KPI — NOT yet decided.** Because Component C is the
-lowest priority (the protocol operates in v1 without optimizing overflow), the metric
-that sets each borrower's share is open. Two candidate framings are documented without
-commitment:
+**Sybil-resistance argument.** Because every vault's weight is its own dollar-days,
+forging thousands of fake accounts to claim more overflow earns the attacker nothing —
+the total dollar-days is conserved regardless of how it is split, and Solana account
+rent makes fragmentation net-negative.
 
-1. **Proportional contribution (the leading alternative).** Distribute the overflow
-   proportionally to what each vault has actually contributed to the protocol over its
-   lifetime (e.g. total interest paid × time held). This rewards the borrowers who
-   funded the defense reserve, and avoids the inter-generational unfairness where early
-   borrowers build a reserve they may never personally draw on. The more a borrower
-   paid into the system, the larger their claim on the surplus.
-
-2. **Debt × RHS × LW — with a note that `RHS` may be dropped.** The `RHS` term (Risk
-   Health Score) rewards low-LTV vaults with a larger share. But `RHS` benefits are
-   questionable: a vault that is liquidated is gone and receives no overflow anyway, so
-   actively weighting only the surviving, healthy vaults by their health adds
-   computation for little differentiation. `RHS` may be unnecessary and could be
-   removed to simplify the weight to `Debt × LW` (or applied on a contribution basis).
-   This is candidate-to-drop, not a decision made here.
-
-   *(Open: the overflow KPI — contribution-based vs `Debt × LW` vs retaining `RHS` —
-   is unresolved, deferred to Component C work.)*
+**v2 candidate — the 90/10 bonus split (NOT modeled in v1).** A future extension could
+carve **10%** of the pot into a **"Systemic Risk Grand Rebate"**: a bi-weekly single-winner
+draw whose tickets are proportional to each vault's share of the 90% stream, rewarding
+the largest actual risk carriers and acting as an engagement hook. It is out of v1 scope
+(keeps v1 professional and simple) and recorded here as a candidate, not a commitment.
 
 ### 6.4 Effects — negative net rate & time-to-repayment
 - Peacetime overflow offsets the nominal rate → a **Net Effective Rate** and implicit time-to-repayment clock per vault. On healthy, long-tenured vaults the net rate goes **negative** and principal shrinks automatically.
@@ -542,7 +548,7 @@ Each hourly Crank turn executes the SYR's full allocation cycle: reads all oracl
 ### 7.4 Lazy Global Reward Index
 Looping thousands of vaults every hour to distribute tokens would break Solana's transaction size and compute budget. Instead a lazy distribution ledger (MasterChef-style):
 - The protocol maintains a single global state variable: the **Global Reward Index (`I_G`)**.
-- When the hourly crank runs, it calculates the **released** Borrower Overflow for the hour (the metered fraction of `B_ovf` per §6.5 — zero in triage, the linear trickle in peacetime) and adds it to `I_G` (weighted by combined `Debt × RHS × LW` distribution).
+- When the hourly crank runs, it calculates the **released** Borrower Overflow for the hour (the metered fraction of `B_ovf` per §6.5 — zero in triage, the linear trickle in peacetime) and adds it to `I_G` (weighted by each vault's `Debt × maturity_factor` dollar-days).
 - Individual vaults are untouched by the crank. Each vault stores its own `last_applied_index`.
 - When a user interacts with their vault (deposit, borrow, repay), the program calculates accrued rewards in that single slot: `pending = (I_G − vault.last_applied_index) × vault.weight`, applies the debt erosion, and updates the vault's index. The user pays the minor compute fee only when actively using the protocol.
 
@@ -559,7 +565,7 @@ A single `ProtocolGlobalState` account holds total debt, the global reward index
 |---|---|---|---|
 | 1 | **Interest rate mechanism** (§3) | OPEN | (A) Oracle-tracked market rate + 1.50% premium *(leading)*; (B) Protocol-set; (C) Hybrid. TWAR included for Option A. |
 | 2 | **PSM (Peg Stability Module)** | **RESOLVED** | Hybrid Native-LST PSM with curve insulation + pro-rata healing (§5.5). USDC, pure-RAI, and pure-LST variants excluded (App B). |
-| 3 | **Loyalty Weight duration-clock on partial paydown** | TBD | Does partial debt repayment reset, scale proportionally, or leave uninterrupted? (§6.3) |
+| 3 | **Overflow distribution clock** | **RESOLVED** | `maturity_factor` (Dollar-Days of Debt) replaces the old Loyalty Weight: linear 0→100% over 14 days, not reset on partial paydown (§6.3). |
 | 4 | **Interest rate hard floor / elastic ceiling** | TBD | Minimum nominal rate for bear-market solvency; max cap to prevent debt-growth outpacing the crank. Deferred to simulation (§D). |
 | 5 | **Pro-rata deficit-weight parameters & ceilings** | TBD | `K_red` (~20%), `K_sp` (~25%), α exponents, and the deficit formulas are v1 candidates pending simulation (§5.3). |
 | 6 | **Risk coefficients `K_red` & `K_sp`** | TBD | Require historical SOL drawdown + DEX redemption-volume + LST de-peg data collection before calibration (§5.4, §5.3, §5.6). |
@@ -636,7 +642,7 @@ Track four core states across hourly blocks over a 30-day crash simulation:
  • SOL / INF price                  📉 State 1: Market Drawdown     (e.g., 40% SOL drop in 3h)
  • Total minted stablecoins         🔄 State 2: SYR Pro-Rata Split   (routes revenue to PSM/Redemption/Stability)
  • Pool safety coefficients         🛡️ State 3: Peg Defense          (drains Redemption/PSM Reserves)
- • K_red, K_sp, α exponents         💰 State 4: Borrower Overflow    (debt erosion via LW+RHS, peacetime only)
+ • K_red, K_sp, α exponents         💰 State 4: Borrower Overflow    (debt erosion via Dollar-Days, peacetime only)
 ```
 
 ### Reference simulator (standalone files)

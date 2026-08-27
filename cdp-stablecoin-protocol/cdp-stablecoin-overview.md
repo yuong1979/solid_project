@@ -21,7 +21,7 @@ Raw INF → [Bonding Curve] → pINF → [CDP Vault] → Stablecoin ($1.00)
 | **PSM Reserve** | Upper-peg (> $1.00) defense — backs arbitrage-minted stablecoins (see PSM below) |
 | **Redemption Reserve** | Lower-peg (< $1.00) Tier 1 defense — pays redemptions; borrower collateral untouched |
 | **Stability Pool** | Tier 2 liquidation backstop — clears bad vault debt |
-| **Borrower Overflow** | The self-paying reward loop — erodes borrower debt (`Debt × RHS × LW`). Released on a paced window (3 days peacetime / frozen in alert, §6.5) — not dumped instantly |
+| **Borrower Overflow** | The self-paying reward loop — erodes borrower debt (`Debt × maturity_factor` = Dollar-Days). Released on a paced window (3 days peacetime / frozen in alert, §6.5) — not dumped instantly |
 
 ---
 
@@ -58,8 +58,8 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
                           all deficits = 0  (W_Total = 0): 100% surplus
                                  ▼
                           ┌─────────────┐
-                          │ BORROWER    │  debt erosion ∝ Debt × RHS × LW
-                          │ OVERFLOW    │  (peacetime only)
+                          │ BORROWER    │  debt erosion ∝ Debt × maturity_factor
+                          │ OVERFLOW    │  (Dollar-Days; peacetime only)
                           └─────────────┘
                             ↑ paced release (§6.5):
                             peacetime 3-day trickle /
@@ -83,7 +83,7 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
 
 | Condition (`W_Total`) | Revenue split | α exponent | Destination |
 |---|---|---|---|
-| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × RHS × LW`), paced over a 3-day release window (§6.5) |
+| **Path A** — `W_Total = 0` (all pools at/above ceiling) | 100% of surplus | n/a | **Borrower Overflow** (erosion ∝ `Debt × maturity_factor` — Dollar-Days), paced over a 3-day release window (§6.5) |
 | **Path B** — `W_Total > 0` (any pool below ceiling) | Pro-rata `D_x / W_Total` | `D_psm` α=1 · `D_sp` α=2 · `D_red` α=1 | PSM Reserve · Stability Pool · Redemption Reserve · **Borrower Overflow = 0** (and its release is frozen — §6.5) |
 
 Deficit weights: `D_psm = max(0, 1−R_psm)`, `D_sp = max(0, (K_sp−S_ratio)/K_sp)²`, `D_red = max(0, (C_red−RedemptionReserve)/C_red)`; `W_Total = D_psm + D_sp + D_red`. Full formulas in spec §5.3.

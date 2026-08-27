@@ -60,8 +60,9 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `K_red` | Redemption Risk Coefficient (historical bank-run redemption fraction). |
 | `K_sp` | Liquidation Risk Coefficient (historical SOL-drawdown loan-book fraction). |
 | `S_ratio` | Stability Pool liquidity / Global vault debt. |
-| `RHS` | Risk Health Score = `max(0, 1 − VaultLTV / MaxLTVCeiling)`. |
-| `LW` | Loyalty Weight = duration-locked counter of Solana slots the vault has stayed open. |
+| `maturity_factor` | Overflow distribution weight = `clamp(hours_active / 336, 0, 1)` — scales 0% (day 1) → 100% (day 14). Dollar-Days of Debt metric. |
+| `RHS` | Risk Health Score — **dropped** in v1 (§6.3); replaced by `maturity_factor`. Kept for historical reference. |
+| `LW` | Loyalty Weight — **dropped** in v1 (§6.3); replaced by `maturity_factor`. Kept for historical reference. |
 | `W_Total` | Total Crisis Weight = `D_psm + D_sp + D_red`. |
 | `I_G` | Global Reward Index (lazy distribution ledger). |
 | `B_ovf` | Pending Borrower Overflow — surplus earmarked for borrowers but not yet released by the Two-Tiered Static Floor pacing (§6.5). |
