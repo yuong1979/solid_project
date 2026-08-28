@@ -224,7 +224,7 @@ loans during stress, rates should rise. Whether one dynamic rule is needed is op
 T_buf target ($) = vault_debt × treasury_buffer_multiplier     (v1 candidate: 3.0)
 ```
 
-This is the "Extreme Over-Provisioning" stance: even if the LST basket drops 66% in a black swan, the residual value still covers the nominal floor. **The multiplier is a v1 candidate, not a decree** — the simulator sweeps it and the gate position to find the least burdensome that keeps the system solvent (Component A, §5.3).
+This is the "Extreme Over-Provisioning" stance: even if the LST basket drops 66% in a black swan, the residual value still covers the nominal floor. **The multiplier is a v1 candidate, not a decree** — the simulator sweeps it and the gate position to find the least burdensome that keeps the system solvent, and EVT/Expected Shortfall (Appendix D) is the recommended data-driven way to set its final value at a chosen confidence level.
 
 **Gate note (two candidate positions — a simulation question):**
 - **Option L1 (buffer gates overflow only):** the SYR still fills PSM/Redemption/Stability ceilings first; overflow to borrowers additionally requires the Treasury buffer ≥ target.
@@ -709,5 +709,10 @@ Before calibrating `K_red`, `K_sp`, and the α exponents, collect:
 - **DEX liquidity depth / slippage** — Jupiter routing logs for $1M / $5M / $10M stablecoin swaps → Redemption Reserve sizing against whale exits.
 - **LST de-peg history** — Sanctum INF component LSTs' historical SOL-discount deviations during mass panic → Stability Pool sizing to absorb liquidations even if pINF discounts.
 - **Stablecoin bank-run redemption volumes** — historical peak panic redemption % of circulating supply across major de-peg events → calibrate `K_red`.
+
+**Calibrating `treasury_buffer_multiplier` — Extreme Value Theory / Expected Shortfall (EVT/ES).** The over-provisioning multiplier (v1 placeholder **3.0**, §4.1) should be set with a fat-tail-aware method, not a guess. Standard VaR assumes a normal distribution, which underestimates the deep tail that black swans occupy. **Extreme Value Theory (EVT)** models only the extreme tail of the LST-collateral return distribution and feeds **Expected Shortfall (ES)** — the *average* loss beyond a chosen confidence level — to compute the capital floor the Treasury must hold to survive a catastrophic cascade.
+
+- The confidence level is a **deliberate solvency/opportunity-cost dial**: a higher ES level (e.g. 99.9%) demands a larger reserve and more locked capital, but is safer; a lower level (e.g. 99.5%) locks less but covers less. Pick the level the simulation shows keeps the system solvent at the least capital drag — not a fixed decree.
+- The naive 3x ("survives ~66% drop") is a **place-me pointer to this method**, not the final value. EVT replaces a blind guess with a number actually anchored to the protocol's solvency target.
 
 (Monte Carlo extension: wrap the hourly loops in a function feeding random % moves from a standard distribution to measure auto-recovery time from catastrophe.)
