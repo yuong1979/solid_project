@@ -9,14 +9,16 @@ each session (alongside the framework diagram in `cdp-stablecoin-overview.md` an
 
 ## Current recommended parameter sheet
 
-*To be re-confirmed by a full discriminating grid (freeze regime). Current live values (Phase 6):*
+*To be re-confirmed by a full discriminating grid (freeze regime). Current live values (Phase 6 mint-fee era):*
 
-- **Revenue model:** R1 + R2 + R3 — staking yield · swap fees (`volume × 0.3%`) · recycled vault interest (`debt × (market_rate + spread)`). **Implemented.**
+- **Revenue model:** R1 + R2 + R3 — staking yield · swap fees (`volume × 0.3%`) · thin maintenance stream (`debt × 0.1%`). **Defense is pre-stocked**, not streamed: one-time mint fee (`mint_fee_pct` × debt, v1 1.0%) already in the Treasury at origination. **Implemented.**
 - **α_sp:** 2.0 (v1 hypothesis; soft-throttle — sweep re-tests)
-- **`spread` (buffer):** swept `[0.005, 0.010, 0.015, 0.020, 0.025]` — the +1.5% Automation Premium re-framed as the crisis buffer
+- **`mint_fee_pct`:** fixed v1 candidate **1.0%** (EVT/ES = final calibration; refundable against real distress — §6.6)
+- **`maintenance_rate_pct`:** 0.1% fixed (forever-loan ops)
+- **`distress_refund_window_hours`:** 336 (14 days)
 - **`volume_base`:** `[$0.5M, $2M, $8M, $30M]` swap $/day
 - **`volume_behavior`:** `spike | flat | freeze` scenario — **judge under `freeze`** (most conservative)
-- **Market-rate path:** `market_base_rate` + `market_crisis_rise` (scenario; rises over crash window)
+- **Market-rate path:** `market_base_rate` + `market_crisis_rise` (scenario; rises over crash window) — borrower-cost input only now
 - **Circuit breaker:** `W_Total > 0.80` (v1 candidate)
 - **Scenario:** drop 0.35 / peak redemption $180k / 72 steps / freeze
 
@@ -33,6 +35,7 @@ each session (alongside the framework diagram in `cdp-stablecoin-overview.md` an
 | 7 | framework (Component C) | 2026-08-27 | Borrower Overflow release pacing — Two-Tiered Static Floor | — | replace instant overflow payout with a paced release; literal freeze in alert | **Accepted (design)** | §6.5: peacetime 3-day linear trickle (1/72 of `B_ovf` per crank); alert (`W_Total > 0`) literal freeze (release 0). No new pool/account — `B_ovf` sits on existing Protocol Global State. Fixed constants 72h / freeze, not swept. |
 | 8 | framework (Component C) | 2026-08-27 | Overflow distribution KPI — Dollar-Days of Debt | — | settle the §6.3 overflow KPI (was `Debt × RHS × LW`, 2 open candidates) | **Accepted (design)** | §6.3: distribute ∝ `Debt × maturity_factor` (Dollar-Days), `maturity_factor = clamp(hours_active/336, 0, 1)`. Drops RHS + LW; App A #3 RESOLVED (clock not reset on partial paydown). Sybil-proof (dollars×time, not account count). 90/10 lottery recorded as v2 candidate, not modeled in v1. Sim unchanged (weight is a per-vault metric, not in the aggregate allocator). |
 | 9 | **framework (Component A)** | 2026-08-27 | Treasury asset & over-provisioning reserve | — | answer Component A: what asset does the Treasury hold, and how much reserve? | **Accepted (design)** | **Framework change (diagram touched).** Treasury holds native yield-bearing LSTs; strategic reserve target `T_buf = vault_debt × treasury_buffer_multiplier` (v1 candidate 3x — survives ~66% LST drop). Overflow to borrowers gated on buffer being full. Two candidate gate positions (L1 buffer-gates-overflow only — starting hypothesis; L2 buffer-pre-gates-everything) — a simulation question. Multiplier value also to be swept by sim. Mirror update: §4.1, §5.3 Path A, overview diagram/table, glossary (`T_buf`), config constant, simulator. |
+| 10 | **framework (Revenue / Component B)** | 2026-08-28 | One-time upfront mint fee replaces streaming spread as defense stock | — | fix "Day-1 vulnerability": streaming interest too slow to backstop instant volatility; return loan fees to borrowers so fee = refundable deposit | **Accepted (design)** | **Framework change (diagram touched).** R3 → thin maintenance stream (0.1%); defense pre-stocked per-loan by `mint_fee_pct` (v1 1.0% placeholder, EVT/ES final calibration). Refund: flat-fraction-per-distress-hour consumption (choice iii, primary; v1 14-day/336h window), EVT-per-exposure (choice ii) documented as v2 backup. Two channels: exit pro-rata distress refund + existing gated overflow stream. Liveness rule: fully-refunded loans continue at 0.1% maintenance, capped subsidy. Dynamic risk-priced fee deferred → TODO Phase 7. Sim: pre-stock treasury from mint fee, count distress hours, refund-rate metric. |
 
 
 ## Reference

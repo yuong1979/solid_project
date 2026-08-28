@@ -3,7 +3,7 @@
 *A one-page reference. Full design in `cdp-stablecoin-spec-v3.md`. Terminology in `cdp-stablecoin-glossary.md`.*
 
 **What it is**
-A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors). Revenue (R1–R3: staking yield + curve swap fees + recycled vault interest) feeds the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain — which in peacetime recycles the surplus to borrowers so loans are **self-paying**: the net effective rate goes negative and principal shrinks automatically. A swept **buffer/spread** markup (the +~1.50% "Automation Premium" in §7) tops up total revenue when swap fees + staking yield alone would not cover a rapid pool-drain event; when that buffer is idle it returns to borrowers via the overflow loop.
+A collateralized debt position (CDP) stablecoin on Solana — a **sovereign minting engine**. The protocol mints its own dollars (no external depositors). A **one-time upfront mint fee** (EVT-sized) pre-stocks the Treasury LST reserve the instant a loan opens, making defense instant and per-loan; thin ongoing revenue (R1–R3: staking yield + curve swap fees + a 0.1% maintenance stream) feeds the **Sovereign Yield Router (SYR)** — the protocol's central allocation brain — which in peacetime recycles the surplus to borrowers so loans are **self-paying** and the mint-fee deposit is refunded against real distress consumed (§6.6).
 
 **Collateral flow (3 layers)**
 ```
@@ -31,11 +31,11 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
 
 ```
                       PROTOCOL REVENUE SOURCES
-   INF staking    pINF curve       recycled     50% PSM     Automation
-   yield          swap fees        vault        entry fees  premium excess
-       \            |   interest    |          (deferred)  (deferred)
-        \__         /        ___   /                R4          R5
-           ▼       ▼        ▼     ▼
+   INF staking    pINF curve       maintenance   50% PSM      min fee pre-stock
+   yield          swap fees        stream (0.1%) entry fees  (one-time, defense)
+       \            |   interest      |         (deferred)     (→ shields, §4.1)
+        \__         /        ___     /               R4          R5
+           ▼       ▼        ▼       ▼
 ┌────────────────────────────────────────────────────────────┐
         │                    PROTOCOL TREASURY                        │
         │       (holds native LSTs + strategic over-provisioned      │
@@ -76,9 +76,9 @@ All protocol revenue is captured into a **Protocol Treasury**, then the SYR — 
 |---|---|---|---|
 | 1 | **INF staking yield** (R1) | Continuous Solana staking yield earned by INF collateral | Bear-market floor revenue · modeled |
 | 2 | **pINF curve swap fees** (R2) | ~0.3% bonding-curve entry/exit fees on every INF↔pINF conversion | Primary revenue; total rises with panic *volume* (per-trade fee constant) · modeled |
-| 3 | **Recycled vault interest** (R3) | Interest charged to CDP vaults, recaptured natively | `debt × (market_rate + spread) ÷ 8760`, net of the sweep `spread` · modeled |
+| 3 | **Maintenance stream** (R3) | Thin ongoing stream covering long/forever-loan operating costs | `debt × maintenance_rate_pct (0.1%) ÷ 8760` · modeled |
 | 4 | **50% of PSM entry fees** (R4) | Half of upper-peg Direct Minting Window fee + yield on arbitrage-created pINF | **Deferred** (documented, not modeled) |
-| 5 | **Automation Premium excess / buffer spread** | +`spread` over market; now the **swept crisis buffer** | **Folded into the `spread` sweep (R3)** — no longer a separate modeled source |
+| 5 | **One-time upfront mint fee** (defense) | EVT-sized fee at loan origination that pre-stocks the Treasury LST shield instantly | `mint_fee_pct × minted_amount` · refundable against real distress consumed (§6.6) · modeled |
 
 ### Table 2 — Allocation (decision logic → destination)
 
@@ -101,4 +101,4 @@ Fully autonomous — no governance. *(Circuit-breaker threshold `W_Total > 0.80`
 
 ## Crank (no Solana cron)
 
-Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the +`spread` buffer premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker) and meters Borrower Overflow on its paced release window (3-day trickle in peacetime, freeze in alert — §6.5). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.
+Hourly state updates run as an open, permissionless, incentivized instruction — MEV bots compete to call it for a slice of the Automation Premium. Each Crank turn also runs the SYR's full allocation cycle (deficit weights, `W_Total`, circuit breaker) and meters Borrower Overflow on its paced release window (3-day trickle in peacetime, freeze in alert — §6.5). The one-time mint fee pre-stocks the Treasury LST shield at origination (§4.1/§6.6). Rewards settle lazily via a single Global Reward Index (MasterChef-style) — no per-vault token pushes.

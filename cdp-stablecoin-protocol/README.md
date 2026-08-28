@@ -80,9 +80,10 @@ k_sp, k_red, alpha_sp), `simulator.py`:
    hours, with decaying panic redemptions over 12 hours, a market-rate path (rises
    during the crisis), and a volume behavior (`spike | flat | freeze`).
 2. Computes hourly revenue as **R1 + R2 + R3** — staking yield + swap fees
-   (`volume × 0.3%`) + recycled vault interest (`debt × (market_rate + spread)`).
+   (`volume × 0.3%`) + thin maintenance stream (`debt × 0.1%`). Defense is
+   pre-stocked by the **one-time mint fee** (already in the Treasury at start).
    Runs the SYR each hour: computes the PSM/Stability/Redemption deficit weights
-and `W_Total`, routes hourly revenue via Path A (peacetime → **first fills the
+   and `W_Total`, routes hourly revenue via Path A (peacetime → **first fills the
     Treasury LST over-provisioning buffer**, then overflow, metered on a paced 3-day
     release window) or Path B (triage → pro-rata split, overflow release frozen),
     evaluates the circuit breaker.
@@ -119,14 +120,18 @@ Each run is a permutation of the ranges. Use `--limit` for a quick smoke test.
   `release_window_hours`, `release_frozen` (1 during alert),
   `treasury_lst_usd` (current Treasury LST buffer value),
   `treasury_lst_build_step` (revenue diverted to the buffer that hour),
-  `circuit_breaker_active`,
-  `system_insolvent`, plus the parameter columns for that run.
+  `distress_hours_accum` (hours the shield was bleeding so far),
+  `circuit_breaker_active`, `system_insolvent`, plus the parameter columns.
 - `run_summaries` — one row per run. Key columns: `run_label`, `insolvent`,
   `max_w_total`, `final_w_total`, `hours_in_triage`, `circuit_breaker_ever_active`,
   `borrower_overflow_total`, `pending_overflow_final` (surplus still unreleased at
   the end — capital drag), `release_freeze_ever_active`,
   `final_treasury_lst_usd` (buffer end value), `hours_treasury_building`
-  (hours revenue was diverted to filling the buffer), plus the parameter columns.
+  (hours revenue was diverted to filling the buffer),
+  `mint_fee_collected` (one-time upfront fee on the loan book),
+  `distress_hours` (total bleeding hours), `mint_fee_refund_rate`
+  (fraction of the mint-fee deposit the borrowers recover), plus the parameter
+  columns.
 
 **`simulation_results.csv`** — the `run_summaries` table in flat CSV form.
 
@@ -176,8 +181,8 @@ PY
 
 Edit `config.json`:
 
-- `parameters` — the grid ranges (the values permutated in `grid` mode; incl. `volume_base` $/day and the `spread` buffer).
-- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s (`entry_exit_fee_pct`), release-window hours, and the Treasury over-provisioning buffer multiplier (`treasury_buffer_multiplier`, v1 = 3.0).
+- `parameters` — the grid ranges (the values permutated in `grid` mode; incl. `volume_base` $/day and the `mint_fee_pct` one-time defense fee).
+- `protocol_constants` — α exponents, circuit-breaker threshold, fee %s (`entry_exit_fee_pct`), release-window hours, the Treasury over-provisioning buffer multiplier (`treasury_buffer_multiplier`, v1 = 3.0), the one-time mint fee (`mint_fee_pct`), the thin maintenance stream (`maintenance_rate_pct`, 0.1%), and the distress-refund window (`distress_refund_window_hours`).
 - `simulation_defaults` — starting pool balances, debt, revenue, k_sp/k_red
   defaults used by `demo`/`single`.
 - `scenario_defaults` — crash shape (total steps, crash steps, total drop %,
@@ -196,10 +201,11 @@ simulation** — the point of the grid search is to find where they break.
   Its job is to find the breaking points of the v1 candidate parameters before
   audit.
 - Core math to keep faithful: the three deficit formulas, the Path A / Path B
-  split in `run_crank_turn` (these mirror §5.3 of the design doc exactly), and the
+  split in `run_crank_turn` (these mirror §5.3 of the design doc exactly), the
   paced-overflow release in `run_crank_turn` (peacetime trickle at 1/72 of `pending_overflow`
-  per hour; literal freeze in triage — mirrors §6.5). If you change the allocation logic,
-  update both the code and the doc together.
+  per hour; literal freeze in triage — mirrors §6.5), and the mint-fee refund
+  accounting (distress-hour consumption — mirrors §6.6). If you change the
+  allocation logic, update both the code and the doc together.
 - `simulate_market_event` applies liquidations immediately when
   `liquidation_delay <= 0` (faithful to the doc's worked example) and queues them
   otherwise (to support the `liquidation_delay_steps` parameter).

@@ -13,7 +13,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **pINF** | The walled-garden bonding-curve wrapper around INF. Mints from raw INF; burns back to raw INF. |
 | **CDP vault** | A borrower's isolated debt position — pINF locked as collateral, stablecoin minted against it. |
 | **Sovereign Yield Router (SYR)** | The protocol's central allocation brain. Exists only as logic: reads the Protocol Treasury each Crank and directs revenue across the four pools; holds no capital itself. |
-| **Protocol Treasury** | The capital-holding account that consolidates all protocol revenue (staking yield, curve swap fees, recycled vault interest, 50% PSM entry fees, automation premium excess). **Holds native, yield-bearing LSTs** and a strategic over-provisioning buffer. Physically holds earnings until the SYR distributes each Crank. The Automation Premium Operating Buffer is a ring-fenced sub-account within it. |
+| **Protocol Treasury** | The capital-holding account that consolidates all protocol revenue (staking yield, curve swap fees, maintenance stream, 50% PSM entry fees) **plus the one-time mint-fee deposits**. **Holds native, yield-bearing LSTs** and a strategic over-provisioning buffer. Physically holds earnings until the SYR distributes each Crank. The Automation Premium Operating Buffer is a ring-fenced sub-account within it. |
 | **Stability Pool** | One of the four pools. The Tier 2 liquidation backstop. Holds native stablecoins, clears bad vault debt. |
 | **PSM Reserve** | The pool that backs stablecoins minted through the upper-peg Direct Minting Window (> $1.00 defense). |
 | **Redemption Reserve** | The pool that pays redemptions (< $1.00 lower-peg Tier 1 defense). |
@@ -36,7 +36,10 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | **Swap-fee revenue** | The protocol's inbox revenue from bonding-curve entry/exit fees (~0.3%). Flows into the Protocol Treasury; a pro-rata share can be distributed to liquidators (see "Liquidator income"). |
 | **Liquidation proceeds** | Seized pINF the Stability Pool itself acquires at an 8% discount. Grows the pool's own capital stock, not a liquidator payout. |
 | **Liquidation margin** | The spread liquidators realize when seized pINF (taken at 8% discount) is sold/receives at market price. A liquidator income. |
-| **Automation Premium (buffer spread)** | The `+spread` markup over market, tested at every value (grid search) to find the best setting, that funds the hourly crank AND acts as the crisis buffer — topping up swap-fee + staking revenue during rapid pool-drawdowns. Idle buffer overflows back to borrowers. Distinct from the curve premium. |
+| **Automation Premium** | The +1.50% markup that funds the hourly crank / operating costs. No longer a defense stock (that role moved to the one-time mint fee). Excess overflows back to borrowers. Distinct from the curve premium. |
+| **One-time mint fee** | The EVT-sized upfront fee charged at loan origination (`mint_fee_pct × minted_amount`). Instantly pre-stocks the Treasury LST shield; a **refundable deposit**, consumed only by real distress (§6.6). |
+| **Maintenance stream** | The thin ongoing flow (`debt × maintenance_rate_pct` = 0.1% annualized) covering long/forever-loan operating costs. Not a defense stock. |
+| **Distress refund window** | The 14-day (336 h) window over which the mint-fee deposit is consumed during distressed hours; loans under no distress recover the full deposit (§6.6). |
 | **Curve premium / discount** | pINF's mint/burn price spread above / below raw INF on Jupiter. |
 | **Treasury over-provisioning buffer** | The strategic LST reserve the Treasury holds, targeted at `vault_debt × treasury_buffer_multiplier` (v1 candidate 3x). Overflow to borrowers is gated on the buffer being full. Survives a ~66% LST drawdown. See §4.1. |
 | **Release window** | The window over which accrued Borrower Overflow is metered into the reward ledger — 3 days (72 h) in peacetime; a literal freeze (0 release) during triage (`W_Total > 0`). See Two-Tiered Static Floor (§6.5). |
@@ -68,6 +71,9 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `I_G` | Global Reward Index (lazy distribution ledger). |
 | `B_ovf` | Pending Borrower Overflow — surplus earmarked for borrowers but not yet released by the Two-Tiered Static Floor pacing (§6.5). |
 | `T_buf` | Treasury LST buffer value (USD). Buffer target = `vault_debt × treasury_buffer_multiplier`. |
+| `mint_fee` | One-time upfront defense deposit = `mint_fee_pct × minted_amount` (§4.1). |
+| `maintenance_rate` | Thin ongoing stream rate for forever-loan ops (0.1% annualized). |
+| `distress_refund_window` | Hours over which the mint-fee deposit is consumed during distress (336 h = 14 days, §6.6). |
 | `P_INF` | INF price used in `R_psm` calculation. |
 | `Q_psm` | Quantity of pINF held in the PSM Reserve. |
 | `S_psm` | Stablecoin supply minted through the PSM (upper-peg Direct Minting Window). |
@@ -90,4 +96,7 @@ Single source of truth for the English terms and symbols used across `cdp-stable
 | `circuit_breaker_ever_active` | Whether the circuit breaker was tripped at any point (w_total > 0.80 threshold). 1 = tripped, 0 = never tripped. |
 | `revenue_staking` (R1) | Bear-market floor revenue from the Solana staking yield on INF. Calculated as vault_debt × staking_apy ÷ hours_per_year. Always on. |
 | `revenue_swap` (R2) | Revenue from the bond curve's entry/exit swap fees. Calculated as hourly swap volume × entry_exit_fee_pct (0.3%). Depends on how much people trade pINF. Under `freeze` scenario, volume collapses. |
-| `revenue_interest` (R3) | Recycled vault interest — what borrowers pay to service loans. Calculated as vault_debt × (market_rate + spread) ÷ hours_per_year. The larger of the three revenue lines during normal conditions. |
+| `revenue_maintenance` (R3) | The thin maintenance stream covering forever-loan ops. Calculated as vault_debt × maintenance_rate_pct (0.1%) ÷ hours_per_year. |
+| `mint_fee_collected` | The one-time upfront defense fee on the loan book (mint_fee_pct × vault_debt at origination). Pre-stocks the Treasury shield. |
+| `distress_hours` | Total hours the shield was bleeding (w_total > 0). Drives the mint-fee refund consumption (§6.6). |
+| `mint_fee_refund_rate` | Fraction of the mint-fee deposit borrowers recover = `1 − distress_hours / distress_refund_window`. 1.0 in calm peacetime. |

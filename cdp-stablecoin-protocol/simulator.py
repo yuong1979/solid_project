@@ -55,10 +55,20 @@ class SovereignCDPSimulator:
         )
         self.release_window_alert_hours = consts.get("release_window_alert_hours", 336)
         self.treasury_buffer_multiplier = consts.get("treasury_buffer_multiplier", 3.0)
+        self.mint_fee_pct = consts.get("mint_fee_pct", 0.01)
+        self.maintenance_rate_pct = consts.get("maintenance_rate_pct", 0.001)
+        self.distress_refund_window_hours = consts.get(
+            "distress_refund_window_hours", 336
+        )
 
         self.sol_price = sims["starting_sol_price"]
         self.treasury_lst_units = sims.get("starting_treasury_lst_units", 0.0)
         self.vault_debt = sims["starting_vault_debt"]
+        # One-time upfront mint fee (§4.1) pre-stocks the defense shield: the
+        # outstanding loan book already paid mint_fee_pct at origination.
+        self.mint_fee_collected = self.vault_debt * self.mint_fee_pct
+        self.treasury_lst_units += self.mint_fee_collected / self.sol_price
+        self.distress_hours = 0
         self.psm_debt = sims["starting_psm_debt"]
         self.stability_pool = sims["starting_stability_pool"]
         self.redemption_reserve = sims["starting_redemption_reserve"]
@@ -97,6 +107,7 @@ class SovereignCDPSimulator:
     def run_crank_turn(self, hourly_revenue):
         d_psm, d_sp, d_red, w_total = self.get_deficits_and_w_total()
         if w_total > 0:
+            self.distress_hours += 1
             share_psm = d_psm / w_total
             share_sp = d_sp / w_total
             share_red = d_red / w_total
@@ -193,6 +204,7 @@ class SovereignCDPSimulator:
             "psm_reserve_usd": round(self.psm_reserve_inf * self.sol_price, 2),
             "treasury_lst_usd": round(self.treasury_lst_units * self.sol_price, 2),
             "treasury_lst_build_step": round(crank_result["treasury_lst_build"], 2),
+            "distress_hours_accum": self.distress_hours,
             "r_psm": round(self.get_psm_solvency_ratio(), 4),
             "s_ratio": round(self.get_s_ratio(), 4),
             "w_total": round(w_total, 4),
@@ -229,19 +241,25 @@ def build_crash_scenario(scenario_cfg):
 
 
 def hourly_revenue_for(sim, staking_apy, fee_rate, swap_volume_hourly, borrow_rate):
-    """Framework revenue model — R1 + R2 + R3 (all always-on), per §4.1.
+    """Framework revenue model — R1 + R2 + R3 (per §4.1, mint-fee era).
 
     R1 = staking yield on the debt base (bear-market floor).
     R2 = pINF curve swap fees = hourly swap volume × fee rate (per-trade fee constant).
-    R3 = recycled vault interest = debt × borrow_rate ÷ HOURS_PER_YEAR (net of premium).
-    borrow_rate = market_rate + spread.
+    R3 = thin maintenance stream = debt × maintenance_rate_pct ÷ HOURS_PER_YEAR
+         (0.1% — covers long/forever-loan operating costs only).
+    Defense pre-stocking is NOT streamed: it comes from the one-time mint fee
+    (mint_fee_pct × debt) collected at origination and already in the Treasury.
     Returns (total_hourly, components_dict).
     """
     staking = sim.vault_debt * staking_apy / HOURS_PER_YEAR
     swap_fees = swap_volume_hourly * fee_rate
-    interest = sim.vault_debt * borrow_rate / HOURS_PER_YEAR
-    total = staking + swap_fees + interest
-    return total, {"staking": staking, "swap_fees": swap_fees, "interest": interest}
+    maintenance = sim.vault_debt * sim.maintenance_rate_pct / HOURS_PER_YEAR
+    total = staking + swap_fees + maintenance
+    return total, {
+        "staking": staking,
+        "swap_fees": swap_fees,
+        "maintenance": maintenance,
+    }
 
 
 def market_rate_at_step(step, crash_steps, base_rate, crisis_rise):
@@ -317,7 +335,7 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         snap["borrow_rate"] = round(borrow_rate, 4)
         snap["revenue_staking"] = round(rev_parts["staking"], 2)
         snap["revenue_swap"] = round(rev_parts["swap_fees"], 2)
-        snap["revenue_interest"] = round(rev_parts["interest"], 2)
+        snap["revenue_maintenance"] = round(rev_parts["maintenance"], 2)
         snap["liquidation_delay_steps"] = liq_delay
         snap["k_sp"] = sim.k_sp
         snap["k_red"] = sim.k_red
@@ -358,6 +376,15 @@ def run_scenario(config, run_label, param_values, scenario_cfg=None):
         ),
         "hours_treasury_building": sum(
             1 for h in history if h["treasury_lst_build_step"] > 0
+        ),
+        "mint_fee_collected": round(sim.mint_fee_collected, 2),
+        "distress_hours": sim.distress_hours,
+        "mint_fee_refund_rate": round(
+            max(
+                0.0,
+                1.0 - sim.distress_hours / max(sim.distress_refund_window_hours, 1),
+            ),
+            4,
         ),
         "release_freeze_ever_active": 1
         if any(h["release_frozen"] for h in history)

@@ -41,6 +41,7 @@
   - 6.3 Distribution weight — Dollar-Days of Debt (`Debt × maturity_factor`)
   - 6.4 Effects — negative net rate & time-to-repayment
   - 6.5 Release pacing — Two-Tiered Static Floor (peacetime 3d / alert freeze)
+  - 6.6 Refund lifecycle — mint fee as refundable deposit (pro-rata distress refund)
 - §7 Automation Premium (+1.50%) & Crank Architecture
   - 7.1 Purpose & budget — funds the hourly crank
   - 7.2 Incentivized open crank (no Solana cron)
@@ -72,6 +73,7 @@ One row per **resolved** decision. Numeric v1 candidates are deliberately exclud
 | Sovereign minting engine | Protocol mints its own dollars; no external USD depositors. | §1 |
 | Protocol Treasury | Single capital-holding account consolidates all protocol revenue; holds native LSTs; the SYR reads and distributes it each Crank. | §4 |
 | Treasury over-provisioning (Component A) | Treasury holds a strategic LST reserve target `vault_debt × treasury_buffer_multiplier`; overflow to borrowers gated on it being full. Multiplier + gate position are v1 candidates swept by the simulator. | §4.1, §5.3 |
+| One-time upfront mint fee | Each loan pays an EVT-sized `mint_fee_pct` at origination that pre-stocks the Treasury shield instantly; it is a refundable deposit, not a cost (refunded pro-rata against real distress consumed, §6.6). Replaces streaming `spread` as the defense stock. | §4.1, §6.6 |
 | Self-paying loop | Peacetime surplus erodes borrower debt via `Debt × maturity_factor` (Dollar-Days of Debt). | §4, §6 |
 | Paced release (Two-Tiered Static Floor) | Borrower Overflow released over a window, not dumped: 3-day linear trickle in peacetime, literal freeze in alert (`W_Total > 0`). Gated on `W_Total`, not an oracle. | §6.5 |
 | Three-layer collateral | INF → pINF (bonding curve) → CDP vault → stablecoin. | §2 |
@@ -226,6 +228,14 @@ T_buf target ($) = vault_debt × treasury_buffer_multiplier     (v1 candidate: 3
 
 This is the "Extreme Over-Provisioning" stance: even if the LST basket drops 66% in a black swan, the residual value still covers the nominal floor. **The multiplier is a v1 candidate, not a decree** — the simulator sweeps it and the gate position to find the least burdensome that keeps the system solvent, and EVT/Expected Shortfall (Appendix D) is the recommended data-driven way to set its final value at a chosen confidence level.
 
+**The one-time upfront mint fee — defense is pre-stocked, not streamed.** Streaming interest is too slow to backstop volatility that can land the day a loan is opened. Instead, each loan pays a **one-time mint fee** at origination, sized by EVT/ES (the capital floor that covers the new debt's share of a worst-case crash):
+
+```
+mint_fee = mint_fee_pct × minted_amount     (mint_fee_pct: v1 candidate 1.0%, EVT-calibrated)
+```
+
+This fee is **instantly routed to the Treasury LST reserve** — the shield is fully stocked from the microsecond debt is created, per-loan, eliminating the "Day-1 vulnerability." The fee is a **refundable deposit, not a cost**: any portion not consumed by actual distress flows back to the borrower (see §6.6). Operating costs during peace are thin, so in peacetime the borrower recovers essentially the whole deposit — "self-insurance" rather than a tax.
+
 **Gate note (two candidate positions — a simulation question):**
 - **Option L1 (buffer gates overflow only):** the SYR still fills PSM/Redemption/Stability ceilings first; overflow to borrowers additionally requires the Treasury buffer ≥ target.
 - **Option L2 (buffer pre-gates everything):** the entire revenue stream fills the Treasury LST buffer before any pool allocation or overflow.
@@ -234,7 +244,7 @@ The two positions sweep as a parameter (§D); L1 is the starting hypothesis beca
 
 **Allocation of the drained balance when not gating: §5.3.**
 
-> **Modeled revenue (R1–R3, per the simulator):** the current simulation models three always-on sources — R1 INF staking yield, R2 pINF curve swap fees (`volume × 0.3%`), R3 recycled vault interest (`debt × (market_rate + spread)`). The Automation Premium/`spread` is swept as an optimization knob and doubles as the crisis buffer that tops up R1+R2 during rapid pool drawdowns; idle buffer overflows back to borrowers. R4 (50% PSM entry fees) and the separate R5 accounting are deferred (documented, not modeled).
+> **Modeled revenue (R1–R3, per simulator, mint-fee era):** R1 INF staking yield, R2 pINF curve swap fees (`volume × 0.3%`), R3 thin **maintenance stream** (`debt × maintenance_rate_pct` = 0.1%, covers forever-loan operating costs only). **Defense is NOT streamed** — it comes from the **one-time upfront mint fee** (`mint_fee_pct × debt`, EVT-sized) collected at origination and already sitting in the Treasury, instantly pre-stocking the shield. The old streaming `spread`'s defense-stock role is retired; `spread`/market rate remain borrower-cost inputs. R4 (50% PSM entry fees) and R5 (Automation Premium excess) deferred (documented, not modeled). See §6.6 for the refund lifecycle.
 
 ---
 
@@ -544,6 +554,28 @@ Borrower Overflow is released **gradually**, never dumped all at once. The whole
 
 > **Why a paced release.** Two independent clocks (the thesis in Component A): revenue refills continuously, but market shocks arrive suddenly. If all accrued surplus were dumped the instant a pool crosses its ceiling, a fragile recovering system could face a sudden outflow right when its defenses are weakest. A slow, metered release — and a hard freeze in triage — keeps borrowers rewarded in peacetime while never letting a reward tail outpace the treasury's defensive resilience. *(Both window values 72 h / freeze are fixed v1 constants, not swept parameters.)*
 
+### 6.6 Refund lifecycle — the mint fee as refundable deposit
+
+The one-time mint fee (§4.1) is **not a cost** — it is a refundable self-insurance deposit. The protocol consumes it only for *actual defense consumed*, returning the rest to the borrower. Two return channels combine:
+
+**Channel 1 — pro-rata distress refund (exit-timed).** At loan close, the unused portion of the mint fee comes straight back. The amount consumed reflects real distress, not loan duration:
+
+```
+refund = mint_fee × (1 − distress_hours / distress_refund_window_hours)
+```
+
+- **Flat-fraction-per-distress-hour consumption (v1, preferred — choice iii):** a fixed slice of the fee is consumed for each hour the shield is actually bleeding (`W_Total > 0`); in calm hours nothing is consumed. Simple, cheap.
+- **EVT-per-exposure consumption (v2 backup — choice ii):** each hour charges `fee × (loan × EVT_rate × market_stress)`, so exposure size and stress severity both matter. More precise, more compute.
+- `distress_refund_window_hours` = 336 (14 days) — a loan held through 14 consecutive distress hours forfeits the fee; a loan under no distress gets it all back.
+
+**Channel 2 — the existing gated overflow stream.** In peacetime, the paced overflow (§6.5, Dollar-Days distribution §6.3) continues to return genuine protocol surplus on top — the self-paying loop.
+
+**Fairness across tenures:** this is the "fund your own defense" rule — a borrower pays only for the defense actually consumed while their loan was open. It is deliberately tenure-agnostic: a calm whale who holds 8 weeks consumes little and is refunded almost everything; a borrower who holds through a 3-day crash consumes a meaningful slice. Short-tenure borrowers under 2 weeks are not special-cased — their refund is whatever distress they actually consumed.
+
+**Liveness rule (bounded subsidy):** if a borrower's full mint fee has been refunded, they hold the loan onward at only the 0.1% maintenance stream — the deposit buy-back is capped, never a permanent zero-cost loan.
+
+*(Dynamic risk-pricing of the mint fee — scaling it up/down by loan size and current defense state to prevent fully-paid-off loans from freeloading on latecomers' fees — is a deferred downstream design, tracked in TODO.md Phase 7.)*
+
 ---
 
 ## 7. Automation Premium (+1.50%) & Crank Architecture
@@ -665,7 +697,7 @@ Track four core states across hourly blocks over a 30-day crash simulation:
 ```
 
 ### Reference simulator (standalone files)
-The reference implementation lives in standalone files alongside this doc — **`simulator.py`** (deficit formulas mirror §5.3 exactly, grid-search orchestrator via `itertools.product`, SQLite/CSV output, three run modes: `demo` / `single` / `grid`), **`config.json`** (parameter matrix), **`README.md`** (run guide, output schema, bug-pattern SQL queries). The model and the doc evolve independently; `demo` mode reproduces the doc's worked 3-hour crash example, `grid` writes results to `simulation_results.sqlite3` (per-step `steps` table + per-run `run_summaries` table) and `simulation_results.csv`.
+The reference implementation lives in standalone files alongside this doc — **`simulator.py`** (deficit formulas mirror §5.3 exactly, grid-search orchestrator via `itertools.product`, SQLite/CSV output, three run modes: `demo` / `single` / `grid`), **`config.json`** (parameter matrix), **`README.md`** (run guide, output schema, bug-pattern SQL queries). The model and the doc evolve independently; `demo` mode reproduces the doc's worked 3-hour crash example, `grid` writes results to `simulation_results.sqlite3` (per-step `steps` table + per-run `run_summaries` table) and `simulation_results.csv`. Key summary outputs for the mint-fee era: `mint_fee_collected` (upfront defense deposit on the loan book), `distress_hours` (total bleeding hours), `mint_fee_refund_rate` (fraction of the deposit borrowers recover) and the maintenance-stream `revenue_maintenance` (R3).
 
 *Note on v1 candidates:* the parameter matrix below lists the untested numeric v1 values. They are not "resolved" parameters — the whole point of the grid search is to find where they break.
 
@@ -677,8 +709,10 @@ The reference implementation lives in standalone files alongside this doc — **
 | **Staking yield** (`staking_apy`) | [0.04, 0.065, 0.09] | Yield engines dry up during bear markets or intense unstaking. Test if the router can still heal deficits if base LST yield drops to its historical floor of 4%. |
 | **Base swap volume** (`volume_base`) | [$0.5M, $2M, $8M, $30M] per day | The base level of pINF curve swap volume; fee revenue = volume × 0.3%. Swept as a *level*. |
 | **Volume behavior** (`volume_behavior`) | `spike` \| `flat` \| `freeze` (scenario) | What volume does **during** the crash. `spike` = panic churn (fees rise, optimistic); `flat` = neutral; `freeze` = liquidity dries (fees collapse ~5%, most conservative — the regime results are judged under). |
-| **Market rate base** (`market_base_rate`) + crisis rise | scenario | Oracle-linked baseline that the recycled-vault-interest rate tracks; varies over the run (rises during crisis). *Not a knob — a scenario input.* |
-| **Buffer spread** (`spread`) | [0.005, 0.010, 0.015, 0.020, 0.025] | The swept markup over market (the +1.50% "Automation Premium" re-framed as the crisis buffer). Too high → borrower opportunity cost; too low → insufficient defense buffer. Idle spread overflows to borrowers. |
+| **Market rate base** (`market_base_rate`) + crisis rise | scenario | Oracle-linked baseline that tracks the borrowing environment; varies over the run (rises during crisis). A borrower-cost/scenario input — **no longer a defense-stock revenue source** (that role is the one-time mint fee). |
+| **One-time mint fee** (`mint_fee_pct`) | Fixed v1 candidate 1.0% (EVT/ES final calibration) | The upfront fee charged at loan origination that pre-stocks the Treasury shield; EVT/ES is the final calibration method. Not a grid axis in v1 (no new sweep dimensions) — evaluated as a constant until the coupled parts converge. |
+| **Maintenance stream** (`maintenance_rate_pct`) | 0.1% (fixed) | Thin ongoing stream covering long/forever-loan operating costs; not a defense stock. |
+| **Distress refund window** (`distress_refund_window_hours`) | 336 h (fixed) | Window over which the mint-fee deposit is consumed during distressed hours (§6.6); loan under no distress gets the full deposit back. |
 | **Market rate oscillate amplitude** | scenario | How far the market rate rises during the crash window. |
 | **Arbitrageur slippage / behavior cutoff** (`arb_threshold`) | [0.003, 0.005, 0.015, 0.03] | Arbitrageurs won't defend the peg if gas + slippage cost more than profit. 0.03 simulates a fragmented, high-slippage market where arbitrageurs refuse to step in until the stablecoin falls to $0.97. |
 | **Liquidation execution latency** (`liquidation_delay_steps`) | [0, 1, 3, 6] | During extreme liquidations, Solana can experience deep RPC congestion. A delay of 3–6 steps simulates liquidation bots blocked for minutes/hours, allowing undercollateralized vaults to sit un-liquidated while prices slide. |

@@ -109,6 +109,23 @@ A **framework** correction (not a knob), then re-run the sweep.
 
 ---
 
+## Phase 7 — Dynamic risk-priced defense fee (LATER, downstream / Component B)
+
+Deferred from the §6.6 mint-fee refund work (2026-08-28). The refund method is the
+self-contained change; this is the downstream follow-on for defense incentives.
+
+- [ ] Revisit: a fully-reimbursed, idle loan is a standing defense liability with no
+      ongoing payment → inter-generational free-rider risk ("sitting inside not
+      paying, defense fees creep up").
+- [ ] Consider making the one-time mint fee *per-loan risk-priced*: EVT base +
+      adjustment by loan security/defense state (LTV, size, current shield state),
+      so defense is properly incentivized and freeloading loans are repriced.
+- [ ] Evaluate interaction with the "fluid dynamic fee" concept (fees drop as the
+      vault fills); decide whether it folds into this or stays separate.
+- [ ] Model ready only after the mint-fee refund model (§6.6) is validated by sim.
+
+---
+
 ## References / context for any session
 
 - Walkthrough method that clicks for the user: plain-English formula reading + one-line rule + pretend-numbers example + "when does x = y" trigger context. Symbols overwhelm; abbreviations must be decoded (R=Ratio, not Reserve).
