@@ -20,6 +20,14 @@ Baseline: Liquity V2 core + XUSD/JitoSOL AMM + existing redemption.
 
 Experimental progression A-F is provisional modeling design, not accepted architecture. See `docs/modeling.md`.
 
+**Stage A now implemented** in `models/stage_a/` with frozen mathematical specification:
+- Price orientation fixed: `P_XUSD_USD = P_ext * a / x`, peg deviation = `P_XUSD_USD - 1`
+- `BuyRedeemMechanism`: below-peg composite arbitrage with redemption fee state
+- `MintSellMechanism`: above-peg collateralized mint + sell (debt persists)
+- Full supply/debt/collateral accounting with cumulative mint/burn tracking
+- Frozen timestep ordering (one native mechanism max per timestep, no recursive clearing)
+- 91 deterministic tests covering price orientation, profitability constraints, directional invariants, fee state, accounting reconciliation, boundary conditions
+
 ## Important Decisions
 
 - **KEEP (later):** Intent/JIT liquidity, batch/solver execution, Solana redemption engineering, Terra/UST above-peg research question. See `docs/decisions.md`.
@@ -35,7 +43,7 @@ Wide passive liquidity may be capital-inefficient; active repositioning introduc
 
 ## Next Actions
 
-1. Model baseline (AMM + existing redemption) — determine actual failure modes
+1. Stage A simulation now implemented — run experiments to determine actual failure modes
 2. Test moving PIL only against failures it can address
 3. Evaluate Meteora native dynamic fees
 4. Add custom directional/inventory-sensitive fees only if justified
@@ -50,4 +58,4 @@ Wide passive liquidity may be capital-inefficient; active repositioning introduc
 - Do NOT use `/workspace/cdp-stablecoin-protocol/` as a source
 - Do NOT treat TEST items as accepted architecture
 - Do NOT reintroduce REJECT items unless explicitly reopened
-- The Stage A modeling scaffold under `models/stage_a/` exists, but consequential Stage A economic behavior (within-timestep ordering, redemption, borrowing, arbitrage) is still intentionally NOT implemented
+- Stage A is implemented per the frozen mathematical specification. Changes require explicit re-specification.

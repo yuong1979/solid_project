@@ -39,25 +39,32 @@ The following is provisional modeling design, NOT accepted architecture. Each st
 
 ## Modeling Framework (Stage A)
 
-The Stage A framework under `models/stage_a/` provides the mechanical simulation infrastructure. Within-timestep economic ordering is not encoded — the clock drives state bookkeeping only, with placeholder components for redemption and borrowing.
+The Stage A framework under `models/stage_a/` now implements the frozen Stage A economic specification:
+
+- **Price orientation fixed:** `P_XUSD_USD = P_ext * a / x` with `peg_deviation = P_XUSD_USD - 1`. The prior inverted orientation (`(x/a)/P_ext - 1`) has been corrected.
+- **Within-timestep ordering encoded:** Frozen timestep sequence specified in section 27 of the Stage A specification: price shock → exogenous order flow → post-flow pricing → at most ONE native mechanism (below-peg Buy→Redeem or above-peg Mint→Sell) → commit state + record metrics.
+- **No recursive clearing:** Residual peg deviation survives across timesteps.
+- **No forced peg closure:** Mechanisms act through constrained optimization only.
 
 **Modules:**
-- `config.py` — `SimConfig` and `AssetConfig` dataclasses. Timestep (seconds) and horizon (minutes) are independently configurable. Counterasset is configurable via `AssetConfig`; JitoSOL is the default.
-- `state.py` — `SimState` dataclass tracking tick, time, reserves, prices, peg deviation, seed.
-- `amm.py` — `ConstantProductAMM`: `x * y = k` with simple configurable fee (basis points). Supports `swap_xusd_for_asset()` and `swap_asset_for_xusd()`. Fees retained in reserves increase k.
-- `redemption.py` — `RedemptionMechanism` placeholder (no-op). Behavioral assumptions TBD.
-- `borrowing.py` — `BorrowingMechanism` placeholder (no-op). Behavioral assumptions TBD.
-- `shocks.py` — Exogenous LST price path and XUSD buy/sell pressure path generators, deterministic via seed.
-- `simulation.py` — `Simulation` class: discrete-time clock, state progression, deterministic execution using no-op placeholders.
-- `metrics.py` — `compute_metrics()`: max/min peg deviation, time outside thresholds, reserve states.
-- `run_stage_a.py` — CLI entry point with configurable parameters.
+- `config.py` — `SimConfig` and `AssetConfig` dataclasses. All Stage A economic parameters configurable (AMM fee, redemption fee floor/cap/decay, borrowing fee, annual interest rate, repayment horizon, arb LST throughput, arb initial collateral pool, collateralization ratio, redemption throughput).
+- `state.py` — `SimState` with full accounting: supply, debt, collateral, arb pool, cumulative minted/burned, redemption base rate, derived `xusd_outside_amm`.
+- `amm.py` — `ConstantProductAMM`: `x * a = k` with configurable fee. Fees accumulate in reserves (k increases). No change from prior scaffold.
+- `redemption.py` — `BuyRedeemMechanism`: below-peg composite arbitrage (buy XUSD → redeem through Liquity). Implements constrained optimum (`q_star`, throughput, redemption capacity), redemption fee state (base rate decay, volume-based increase, floor/cap).
+- `borrowing.py` — `MintSellMechanism`: above-peg composite arbitrage (post collateral → mint XUSD → sell into AMM). Implements constrained optimum (`m_star`, collateral stock, protocol headroom), borrowing fee (`beta = 1 + f_B`), holding cost (`h(H) = beta * (1 + r_A * H)`). Debt persists — no same-timestep repayment.
+- `shocks.py` — Exogenous LST price path and XUSD buy/sell pressure path generators, deterministic via seed. Unchanged.
+- `simulation.py` — `Simulation` class implementing the frozen Stage A economic timestep ordering.
+- `metrics.py` — `compute_metrics()`: max/min peg deviation, time outside thresholds, reserve states. Unchanged but peg deviation orientation corrected.
+- `run_stage_a.py` — CLI entry point. Unchanged.
 
 **Framework conventions (not protocol rules):**
 - Discrete time, configurable timestep and horizon.
 - Deterministic via explicit seed; seed recorded in state.
-- No behavioral assumptions for redemption, borrowing, arbitrage, or within-timestep ordering yet.
+- Behavioral assumptions encoded for Buy→Redeem and Mint→Sell based on the frozen Stage A mathematical specification.
 - No oracle, latency, or gas model yet.
 - No LP entry/exit behavior yet.
+- Interest rate distribution / Stability Pool yield flows not implemented (tracked separately if applicable).
+- Borrowing fees and interest create supply/debt divergence — both tracked explicitly.
 
 **Contamination guard:** Do not use `/workspace/cdp-stablecoin-protocol/` as a source.
 

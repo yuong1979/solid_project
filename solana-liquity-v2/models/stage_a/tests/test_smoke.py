@@ -4,8 +4,8 @@ from stage_a.config import SimConfig, AssetConfig
 from stage_a.amm import ConstantProductAMM
 from stage_a.simulation import Simulation
 from stage_a.metrics import compute_metrics
-from stage_a.redemption import RedemptionMechanism, RedeemResult
-from stage_a.borrowing import BorrowingMechanism, BorrowResult
+from stage_a.redemption import BuyRedeemMechanism, BuyRedeemResult
+from stage_a.borrowing import MintSellMechanism, MintSellResult
 from stage_a.state import SimState
 
 
@@ -35,17 +35,30 @@ class TestSmoke(unittest.TestCase):
         self.assertIsNotNone(result.max_peg_deviation)
         self.assertIsNotNone(result.min_peg_deviation)
 
-    def test_redemption_placeholder_noop(self):
-        rm = RedemptionMechanism()
-        result = rm.try_redeem(100_000)
-        self.assertIsInstance(result, RedeemResult)
-        self.assertEqual(result.xusd_burned, 0.0)
+    def test_buy_redeem_noop_when_not_profitable(self):
+        brm = BuyRedeemMechanism(SimConfig())
+        state = SimState(
+            xusd_reserve=1_000_000,
+            asset_reserve=5_000,
+            asset_price=200.0,
+            circulating_supply=1_000_000,
+            protocol_debt=1_000_000,
+        )
+        result = brm.compute(1_000_000, 5_000, 200.0, state)
+        self.assertIsInstance(result, BuyRedeemResult)
+        self.assertFalse(result.feasible)
 
-    def test_borrowing_placeholder_noop(self):
-        bm = BorrowingMechanism()
-        result = bm.try_borrow(100_000)
-        self.assertIsInstance(result, BorrowResult)
-        self.assertEqual(result.xusd_minted, 0.0)
+    def test_mint_sell_noop_when_not_profitable(self):
+        msm = MintSellMechanism(SimConfig())
+        state = SimState(
+            xusd_reserve=1_000_000,
+            asset_reserve=5_000,
+            asset_price=200.0,
+            circulating_supply=1_000_000,
+        )
+        result = msm.compute(1_000_000, 5_000, 200.0, state)
+        self.assertIsInstance(result, MintSellResult)
+        self.assertFalse(result.feasible)
 
     def test_metrics_empty_state(self):
         result = compute_metrics(SimState())
