@@ -136,7 +136,7 @@ Each file has a distinct responsibility.
 
 When a meaningful change occurs, identify which canonical files are affected and keep them semantically aligned.
 
-The detailed ripple/alignment procedure will be handled by a separate skill that will be updated later.
+Use the project-specific `liquity-sync` skill for the detailed semantic ripple/alignment procedure.
 
 For now, use the project-specific alignment skill once it has been installed/updated.
 
@@ -165,3 +165,15 @@ Work-in-progress rules for how we interact. Meant to be trimmed, expanded, or de
 - **Decision-first reporting.** Every finding must end with the business decision it enables: "higher X means Y — so we choose Z." If there is no decision change, explicitly say "this metric does not change the current recommendation; it rules out X."
 - **Protocol-design finding format:** Verdict → Why → Fatal Flaw Check → Keep/Test? → Deep Dive only if needed.
 - **Never omit a serious financial or security attack vector merely for brevity.
+
+
+
+### ChatGPT ↔ OpenCode Handoff
+
+ChatGPT normally acts as the protocol reasoning/control plane for architecture, economics, modeling design, adversarial analysis, and consequential decisions. OpenCode normally acts as the execution plane for implementation, simulation, testing, debugging, and approved documentation synchronization.
+
+The repository and canonical project documents are the durable shared state between AI sessions. Do not assume access to previous ChatGPT or OpenCode conversations.
+
+Substantial tasks may arrive as a structured Implementation / Experiment Brief. Treat the brief together with the current canonical documents as the task context. If the brief conflicts with canonical state, exposes an architecture/economic/invariant change, or requires a materially new modeling assumption, stop and escalate rather than silently resolving the conflict.
+
+After substantial work, return a compact Result Handoff containing what was done/tested, results, anomalies, assumptions encountered, invariant/design conflicts, files changed, and the recommended next question. The handoff is intended to allow consequential reasoning to continue in ChatGPT without transferring the full OpenCode conversation.
