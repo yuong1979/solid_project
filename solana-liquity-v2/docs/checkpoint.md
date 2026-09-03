@@ -50,4 +50,4 @@ Wide passive liquidity may be capital-inefficient; active repositioning introduc
 - Do NOT use `/workspace/cdp-stablecoin-protocol/` as a source
 - Do NOT treat TEST items as accepted architecture
 - Do NOT reintroduce REJECT items unless explicitly reopened
-- Do NOT create anything in `models/` yet
+- The Stage A modeling scaffold under `models/stage_a/` exists, but consequential Stage A economic behavior (within-timestep ordering, redemption, borrowing, arbitrage) is still intentionally NOT implemented

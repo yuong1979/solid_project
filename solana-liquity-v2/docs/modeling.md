@@ -35,6 +35,31 @@ The following is provisional modeling design, NOT accepted architecture. Each st
 ## Conventions
 
 - When a simulation uses randomness, the run must use and record an explicit random seed so the result can be reproduced.
+- Modeling code lives under `models/stage_a/`. This is a modeling scaffold, not accepted protocol architecture.
+
+## Modeling Framework (Stage A)
+
+The Stage A framework under `models/stage_a/` provides the mechanical simulation infrastructure. Within-timestep economic ordering is not encoded — the clock drives state bookkeeping only, with placeholder components for redemption and borrowing.
+
+**Modules:**
+- `config.py` — `SimConfig` and `AssetConfig` dataclasses. Timestep (seconds) and horizon (minutes) are independently configurable. Counterasset is configurable via `AssetConfig`; JitoSOL is the default.
+- `state.py` — `SimState` dataclass tracking tick, time, reserves, prices, peg deviation, seed.
+- `amm.py` — `ConstantProductAMM`: `x * y = k` with simple configurable fee (basis points). Supports `swap_xusd_for_asset()` and `swap_asset_for_xusd()`. Fees retained in reserves increase k.
+- `redemption.py` — `RedemptionMechanism` placeholder (no-op). Behavioral assumptions TBD.
+- `borrowing.py` — `BorrowingMechanism` placeholder (no-op). Behavioral assumptions TBD.
+- `shocks.py` — Exogenous LST price path and XUSD buy/sell pressure path generators, deterministic via seed.
+- `simulation.py` — `Simulation` class: discrete-time clock, state progression, deterministic execution using no-op placeholders.
+- `metrics.py` — `compute_metrics()`: max/min peg deviation, time outside thresholds, reserve states.
+- `run_stage_a.py` — CLI entry point with configurable parameters.
+
+**Framework conventions (not protocol rules):**
+- Discrete time, configurable timestep and horizon.
+- Deterministic via explicit seed; seed recorded in state.
+- No behavioral assumptions for redemption, borrowing, arbitrage, or within-timestep ordering yet.
+- No oracle, latency, or gas model yet.
+- No LP entry/exit behavior yet.
+
+**Contamination guard:** Do not use `/workspace/cdp-stablecoin-protocol/` as a source.
 
 ## Scenarios
 
