@@ -32,6 +32,10 @@ The following is provisional modeling design, NOT accepted architecture. Each st
 - XUSD/JitoSOL is the leading pair to investigate, but this is a research candidate, not accepted architecture.
 - Meteora DLMM provides native dynamic fees that may reduce the need for custom machinery; this must be evaluated before building custom solutions.
 
+## Conventions
+
+- When a simulation uses randomness, the run must use and record an explicit random seed so the result can be reproduced.
+
 ## Scenarios
 
 Market movement:

@@ -1,3 +1,8 @@
+---
+name: liquity-sync
+description: Sync linked docs after a Liquity V2 protocol design change in solana-liquity-v2. Walk the semantic ripple checklist (classification → scope → boundary check → edit → contradiction check) for architecture, research decision, modeling design, simulation finding, risk, or terminology changes. Trigger when user says "sync liquity docs", "liquity sync", "ripple checklist", or any meaningful protocol-design/research/modeling change is made.
+---
+
 # Skill: liquity-sync
 
 _Use this skill whenever a meaningful protocol-design, research-status, modeling, simulation-finding, risk, or terminology change may affect the documentation in `/workspace/solana-liquity-v2/`._

@@ -138,8 +138,6 @@ When a meaningful change occurs, identify which canonical files are affected and
 
 Use the project-specific `liquity-sync` skill for the detailed semantic ripple/alignment procedure.
 
-For now, use the project-specific alignment skill once it has been installed/updated.
-
 ### Contamination guard
 
 The old project at `/workspace/cdp-stablecoin-protocol/` is stale.
