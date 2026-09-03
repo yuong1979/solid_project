@@ -28,72 +28,127 @@ Reference docs:
 Active scaffolds (Anchor 1.1.2): `bootcamp/adapted/`
 Original tutorial sources: `bootcamp/vault/`
 
-## CDP Stablecoin Protocol (`/workspace/cdp-stablecoin-protocol/`)
+## Solana Liquity V2 Stablecoin (`/workspace/solana-liquity-v2/`)
 
-Design simulation for a CDP stablecoin protocol on Solana with Sovereign Yield Router.
+This project explores a Liquity V2-style CDP stablecoin on Solana.
 
-### File map
-| File | What it is |
+It is currently in architecture exploration and modeling, NOT implementation.
+
+The current research bottleneck is determining the minimum robust secondary-market architecture for an XUSD/LST market, likely XUSD/JitoSOL, where the fair relative price moves continuously because the LST is volatile in USD terms.
+
+Do not assume experimental mechanisms are accepted architecture.
+
+### Canonical files
+
+| File | Role |
 |---|---|
-| `cdp-stablecoin-spec-v3.md` | Full canonical design: body (§1–7) + appendices (A–D). §5.3 has the deficit-weight allocation engine. Appendix D has the simulation framework. |
-| `cdp-stablecoin-overview.md` | One-page protocol overview |
-| `cdp-stablecoin-glossary.md` | Term definitions + Symbol table |
-| `sync_check.py` | Linked-doc consistency verifier (7 checks A–G) |
-| `OPTIMIZATION-LOG.md` | Tuning state file — run log + current-recommended parameters. **Read on session start.** |
-| `cdp-stablecoin-overview.md` | Protocol overview incl. the fixed framework diagram (R1–R3 → Treasury → SYR → pools → drains). **Read on session start.** |
-| `SYNC.md` | Change-bucket dependency map |
-| `config.json` | Parameter matrix read by simulator |
-| `simulator.py` | Core simulator class + 3 run modes (demo/single/grid) |
-| `README.md` | Full run guide, output schema, bug-pattern SQL queries |
+| `docs/architecture.md` | Canonical source for the currently accepted protocol architecture only |
+| `docs/decisions.md` | Decision history and research backlog using KEEP / TEST / REJECT |
+| `docs/modeling.md` | Model objectives, assumptions, variables, scenarios, metrics, experiments, and results |
+| `docs/risk-register.md` | Catastrophic and serious financial/security failure modes, assumptions requiring validation, and mitigation status |
+| `docs/checkpoint.md` | Compact current-state handoff for AI agents and future sessions |
+| `models/` | Simulation/modeling code only. Code is NOT the canonical architecture specification |
 
-### Session ritual (MANDATORY at CDP session start)
-Before any CDP tuning or doc work, read **all three** in order:
-1. `cdp-stablecoin-protocol/OPTIMIZATION-LOG.md` — where the tuning stands, last decisions, current-recommended parameters.
-2. `cdp-stablecoin-protocol/cdp-stablecoin-overview.md` — the **fixed framework diagram** (R1–R3 revenue → Treasury → SYR → 4 pools → crisis drains). This is the invariant model.
-3. `TODO.md` (root) — next unchecked box.
+### Source-of-truth hierarchy
 
-Then state: *model intact / last decision / where we are.* Any experiment that seems to demand a change to the R1–R3 / pools / drains structure is a **framework finding** — log it in OPTIMIZATION-LOG.md and confirm with the user before changing the model, rather than treating it as a tuning knob.
+Agents must distinguish between:
 
-### Linked-document sync rule (MANDATORY)
-- **Canonical design:** `cdp-stablecoin-spec-v3.md`
-- **Mirrors:** `cdp-stablecoin-overview.md`, `cdp-stablecoin-glossary.md`, `README.md`, `simulator.py`, `config.json`
-- **Deprecated files removed** — no deprecated docs remain
+1. **Accepted architecture** — in `docs/architecture.md`
+2. **Decisions under testing** — in `docs/decisions.md` under TEST
+3. **Rejected ideas** — in `docs/decisions.md` under REJECT
+4. **Modeling assumptions** — in `docs/modeling.md`
+5. **Simulation results** — in `models/` code or result files
 
-For ANY change to a design doc or parameter, run:
-    python3 cdp-stablecoin-protocol/sync_check.py
-Fix every reported error before considering the task done.
-If the change is structural, a value change, a TBD resolution, a new concept, or a rename — the `cdp-sync` skill MUST be loaded first to walk the ripple checklist before editing.
+Do not treat TEST items as accepted architecture.
 
-### SYNC.md
-The ripple map lives in `cdp-stablecoin-protocol/SYNC.md` — read it before making doc edits.
+Do not reintroduce REJECT items unless new evidence is explicitly presented and the user reopens the decision.
 
-### Simulation modes
-- `demo` — reproduces the 3-hour crash example from the spec
-- `single` — one full 72-step scenario with defaults
-- `grid` — parametric search over every config.json combination (writes SQLite + CSV)
+Do not infer architecture from simulation code when it conflicts with `docs/architecture.md`.
 
-### Key references
-- Open design items: Appendix A in the spec
-- Security risk register: Appendix C (C.1–C.8)
-- Parameter tuning: `config.json` + Appendix D
-- Three deficit formulas: spec §5.3 (must stay faithful between doc and simulator)
+### Architecture change rule
 
-### Commands
-- Simulator: `cdp-stablecoin-protocol/.venv/bin/python3 cdp-stablecoin-protocol/simulator.py demo|single|grid`
-- Doc verification: `cdp-stablecoin-protocol/.venv/bin/python3 cdp-stablecoin-protocol/sync_check.py`
-- **Project venv:** `cdp-stablecoin-protocol/.venv/` is the project virtual env (Python 3.11). Use it for CDP Python commands **inside the Docker sandbox**. The `.venv` is NOT synced to the host — on the host use plain `python3` (deps are stdlib + optional pandas, so it works either way).
+A simulation result or research finding must NEVER silently become an architecture change.
 
-### Long-running commands
-`grid` runs can take several minutes and may time out if executed here. DO NOT write `/tmp/claude-ops.sh` for this project — the Docker sandbox `/tmp` and host `/tmp` are different filesystems, so the user never actually runs your script (stale results, no progress).
-Instead, give the user a **one-liner** to paste into their host terminal (host paths, plain `python3` — the `.venv` is Docker-only):
+The normal flow is:
 
-    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 simulator.py grid
-    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 simulator.py grid --limit 200
-    cd /home/yu/main_projs/solid_project/cdp-stablecoin-protocol && python3 sync_check.py
+model / research finding
+→ update `docs/modeling.md` or `docs/risk-register.md` with evidence
+→ record/review decision in `docs/decisions.md`
+→ user accepts architectural change
+→ update `docs/architecture.md`
+→ cascade relevant documentation updates
 
-Then read the output files (`simulation_results.csv`, `simulation_results.sqlite3`) with the Read/Grep tools once the user reports back.
+If a task appears to require changing accepted architecture, explain the proposed change and obtain user approval before modifying the canonical architecture doc.
 
-The grid search streams to SQLite as it runs (no in-memory buffering), so a full run survives OOM/interrupt and leaves the completed rows in the DB — recoverable even if killed mid-run.
+### Modeling-before-implementation rule
+
+The project is currently in modeling/architecture exploration.
+
+Do NOT prematurely implement:
+
+- production Solana programs;
+- exact economic percentages;
+- exact fee curves;
+- exact oracle windows;
+- exact liquidity-bin widths;
+- governance machinery;
+- protocol-owned liquidity automation;
+
+unless the canonical docs explicitly indicate that the relevant design decision has been accepted.
+
+Prefer testing the smallest viable mechanism first.
+
+### System philosophy
+
+- Liquity V2 is the starting point, not a blank-sheet stablecoin.
+- The monetary core and secondary liquidity must remain conceptually separate.
+- Failure of secondary liquidity should degrade trading before threatening protocol solvency.
+- Minimize governance, admin keys, multisigs, centralized stablecoin dependencies, custodians, bridges, and other centralized attack surfaces.
+- Complexity must justify itself.
+- Serious insolvency paths, oracle exploits, liquidity drains, censorship dependencies, and large-loss attack vectors must always be surfaced.
+- Prefer KEEP → TEST → REJECT progression rather than continuously adding mechanisms.
+- Build the smallest state machine that can safely survive.
+
+### Session start rule
+
+For work inside `solana-liquity-v2/`, before proposing architectural or modeling changes, read:
+
+1. `docs/checkpoint.md`
+2. `docs/architecture.md`
+3. `docs/decisions.md`
+4. `docs/modeling.md`
+5. `docs/risk-register.md`
+
+Then briefly state:
+
+- current architecture;
+- current research bottleneck;
+- current highest-priority TEST item;
+- any critical unresolved risk relevant to the task.
+
+Do not invent missing information if these files are incomplete.
+
+### Document alignment rule
+
+Changes may require updates across multiple files, but do not mechanically mirror every detail everywhere.
+
+Each file has a distinct responsibility.
+
+When a meaningful change occurs, identify which canonical files are affected and keep them semantically aligned.
+
+The detailed ripple/alignment procedure will be handled by a separate skill that will be updated later.
+
+For now, use the project-specific alignment skill once it has been installed/updated.
+
+### Contamination guard
+
+The old project at `/workspace/cdp-stablecoin-protocol/` is stale.
+
+Do not use its architecture, parameters, terminology, simulator, optimization results, or documentation as requirements for `solana-liquity-v2/`.
+
+It may only be referenced if the user explicitly asks to compare against it.
+
+Do not delete the old project.
 
 ---
 
@@ -102,10 +157,11 @@ The grid search streams to SQLite as it runs (no in-memory buffering), so a full
 Work-in-progress rules for how we interact. Meant to be trimmed, expanded, or deleted as we learn what works.
 
 - **Show the full plan before executing.** Present the complete plan and wait for explicit approval before making changes. Partial confirmation ≠ approval.
-- **Dead concepts stay dead.** If I reject an idea, drop it from all future proposals. Do not re-introduce it.
+- **Rejected concepts stay rejected unless new evidence is explicitly presented and the user reopens the decision.**
 - **Crisp summary before detail.** Answer any question in ≤3 sentences first, then expand only on request.
 
-- **Plain English, stakeholder audience.** You are speaking to someone who understands finance and systems but does NOT live in this codebase. Never lead with code symbols (e.g. `d_sp`, `w_total`, `max_w`, `alpha_sp`). Lead with the business concept first, then optionally show the short name. Example: "the amount of bad debt the Stability Pool has to absorb (the `d_sp` metric)" — NOT "d_sp = 0.70^α".
+- **Plain English, stakeholder audience.** You are speaking to someone who understands finance and systems but does NOT live in this codebase. Never lead with code symbols. Lead with the business concept first, then optionally show the short name.
 - **Engineer-filter.** Before making any point, ask: "does this require a code or symbol reference to understand?" If yes, lead with the plain concept and put the symbol in parentheses. Structure: concept sentence first. Then parenthetical symbol if needed. Every time.
 - **Decision-first reporting.** Every finding must end with the business decision it enables: "higher X means Y — so we choose Z." If there is no decision change, explicitly say "this metric does not change the current recommendation; it rules out X."
-- **Glossary hook.** When a metric or term is defined in the glossary (cdp-stablecoin-glossary.md), either define it inline in plain English or end with "=> glossary" so you know to look it up.
+- **Protocol-design finding format:** Verdict → Why → Fatal Flaw Check → Keep/Test? → Deep Dive only if needed.
+- **Never omit a serious financial or security attack vector merely for brevity.

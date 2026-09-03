@@ -126,6 +126,20 @@ self-contained change; this is the downstream follow-on for defense incentives.
 
 ---
 
+## Phase 8 — Model v4 fresh start (recreation)
+
+Fresh start: abandon the current CDP design line (spec-v3, simulator, tuning loop) and rebuild from new ideas.
+
+- [ ] Phase 8-A: Collect ideas/discussions into `cdp-ideas/` .md files
+- [ ] Phase 8-B: Inconsistency sweep across the ideas (contradictions, gaps, open questions) — findings before any spec writing
+- [ ] Phase 8-C: Archive the current design lineage (`cdp-stablecoin-spec-v3.md`, overview, glossary, OPTIMIZATION-LOG → `cdp-stablecoin-protocol/archive/`). Keep process scaffolding (sync_check, SYNC.md, AGENTS.md rituals), not the old model.
+- [ ] Phase 8-D: Draft `cdp-stablecoin-spec-v4.md` from the reviewed ideas with same rigorous documentation discipline (plain-English walkthrough, formula word-reading + rule + concrete numbers)
+- [ ] Phase 8-E: Rebuild mirrors to the new model: overview, glossary, README, simulator.py, config.json
+- [ ] Phase 8-F: Re-point sync_check.py + SYNC.md to v4; run gate (0 errors)
+- [ ] Phase 8-G: Update AGENTS.md session ritual to point at new state files; re-phase TODO.md for post-v4 work
+
+---
+
 ## References / context for any session
 
 - Walkthrough method that clicks for the user: plain-English formula reading + one-line rule + pretend-numbers example + "when does x = y" trigger context. Symbols overwhelm; abbreviations must be decoded (R=Ratio, not Reserve).
